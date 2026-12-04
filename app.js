@@ -289,13 +289,11 @@
             const remoteAccounts = Array.isArray(data.accounts) ? data.accounts.map(normalizeAccount) : [];
             const remoteTransactions = Array.isArray(data.transactions) ? data.transactions.map(normalizeTx) : [];
 
-            // Only replace local data if remote actually has data (prevents wiping local data on empty sheet)
+            // Google Sheets is the source of truth once connected
             if (remoteAccounts.length > 0) {
                 state.accounts = remoteAccounts;
             }
-            if (remoteTransactions.length > 0 || state.transactions.length === 0) {
-                state.transactions = remoteTransactions;
-            }
+            state.transactions = remoteTransactions;
             saveLocalData();
             renderCurrentView();
             if (!silent) showFlash('success', `Synced from Google Sheets (${state.transactions.length} transactions).`);
