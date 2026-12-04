@@ -1120,6 +1120,9 @@
                         <button type="button" class="btn btn-sm ${acc.is_active ? 'btn-outline-warning' : 'btn-outline-success'} btn-toggle-account" data-id="${acc.id}" title="${acc.is_active ? 'Deactivate' : 'Activate'}">
                             <i class="bi ${acc.is_active ? 'bi-pause-circle' : 'bi-play-circle'}"></i>
                         </button>
+                        <button type="button" class="btn btn-outline-danger btn-sm btn-delete-account" data-id="${acc.id}" title="Delete Account">
+                            <i class="bi bi-trash"></i>
+                        </button>
                     </td>
                 </tr>
             `;
@@ -1153,6 +1156,9 @@
                         </button>
                         <button type="button" class="btn btn-sm flex-fill ${acc.is_active ? 'btn-outline-warning' : 'btn-outline-success'} btn-toggle-account" data-id="${acc.id}">
                             <i class="bi ${acc.is_active ? 'bi-pause-circle' : 'bi-play-circle'} me-1"></i>${acc.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-sm px-3 btn-delete-account" data-id="${acc.id}" title="Delete Account">
+                            <i class="bi bi-trash"></i>
                         </button>
                     </div>
                 </div>
@@ -1559,6 +1565,25 @@
                 persistAndSync();
                 renderCurrentView();
                 showFlash('success', `Account "${acc.person_name}" ${acc.is_active ? 'activated' : 'deactivated'}.`);
+                return;
+            }
+
+            // Delete Account
+            const delAccBtn = e.target.closest('.btn-delete-account');
+            if (delAccBtn) {
+                const id = Number(delAccBtn.dataset.id);
+                const acc = state.accounts.find(a => a.id === id);
+                if (!acc) return;
+                const txCount = state.transactions.filter(t => t.qr_account_id === id).length;
+                const msg = txCount > 0
+                    ? `Delete "${acc.person_name}" and its ${txCount} transaction(s) permanently?`
+                    : `Delete "${acc.person_name}" permanently?`;
+                if (!confirm(msg)) return;
+                state.accounts = state.accounts.filter(a => a.id !== id);
+                state.transactions = state.transactions.filter(t => t.qr_account_id !== id);
+                persistAndSync();
+                renderCurrentView();
+                showFlash('success', `Account "${acc.person_name}" deleted.`);
                 return;
             }
 
