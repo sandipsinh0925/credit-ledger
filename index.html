@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>K K Enterprise — Credit Card &amp; QR Ledger</title>
+    <link rel="icon" href="logo/KK%20ENTERPRISE.png" type="image/png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --credit-color: #059669;
+            --credit-bg: #ecfdf5;
+            --debit-color: #dc2626;
+            --debit-bg: #fef2f2;
+        }
+        body {
+            background-color: #f4f6f9;
+            color: #1e293b;
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        .navbar-brand {
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+        .brand-logo-wrap {
+            background: #fff;
+            border-radius: 0.5rem;
+            padding: 3px 6px;
+            display: inline-flex;
+            align-items: center;
+        }
+        .brand-logo {
+            height: 38px;
+            width: auto;
+            display: block;
+        }
+        .kpi-card {
+            border: 0;
+            border-radius: 0.75rem;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+        }
+        .kpi-credit {
+            background: linear-gradient(135deg, #059669, #10b981);
+            color: #fff;
+        }
+        .kpi-debit {
+            background: linear-gradient(135deg, #dc2626, #ef4444);
+            color: #fff;
+        }
+        .kpi-net {
+            background: linear-gradient(135deg, #2563eb, #3b82f6);
+            color: #fff;
+        }
+        .kpi-holding {
+            background: linear-gradient(135deg, #0f172a, #334155);
+            color: #fff;
+        }
+        .qr-card {
+            border: 1px solid #e2e8f0;
+            border-radius: 0.75rem;
+            transition: box-shadow 0.15s ease, transform 0.15s ease;
+        }
+        .qr-card:hover {
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+            transform: translateY(-1px);
+        }
+        .text-credit { color: var(--credit-color) !important; }
+        .text-debit { color: var(--debit-color) !important; }
+        .badge-credit {
+            background-color: var(--credit-bg);
+            color: var(--credit-color);
+            border: 1px solid #a7f3d0;
+            font-weight: 600;
+        }
+        .badge-debit {
+            background-color: var(--debit-bg);
+            color: var(--debit-color);
+            border: 1px solid #fecaca;
+            font-weight: 600;
+        }
+        .qr-thumb {
+            width: 38px;
+            height: 38px;
+            object-fit: cover;
+            border-radius: 0.375rem;
+            border: 1px solid #cbd5e1;
+            cursor: pointer;
+        }
+        /* Login screen */
+        #loginScreen {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+        .login-card {
+            width: 100%;
+            max-width: 400px;
+            border: 0;
+            border-radius: 1rem;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+        }
+        .login-logo {
+            max-height: 68px;
+            width: auto;
+        }
+        .d-none-important { display: none !important; }
+        .nav-link { cursor: pointer; }
+        .sync-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        .sync-dot.local { background-color: #f59e0b; }
+        .sync-dot.cloud { background-color: #10b981; }
+    </style>
+</head>
+<body>
+
+<!-- ==================== LOGIN SCREEN ==================== -->
+<div id="loginScreen" class="d-none-important">
+    <div class="card login-card bg-white">
+        <div class="card-body p-4 p-sm-5">
+            <div class="text-center mb-4">
+                <img src="logo/KK%20ENTERPRISE.png" alt="K K Enterprise logo" class="login-logo mb-3">
+                <h4 class="fw-bold mb-1">K K Enterprise</h4>
+                <p class="text-muted small mb-0">Sign in to access the QR &amp; Card Ledger</p>
+            </div>
+            <div id="loginAlert" class="alert alert-danger py-2 small d-none"></div>
+            <form id="loginForm" autocomplete="off">
+                <div class="mb-3">
+                    <label for="login_username" class="form-label fw-semibold small">Username</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
+                        <input type="text" id="login_username" class="form-control" placeholder="Enter username" required autofocus>
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label for="login_password" class="form-label fw-semibold small">Password</label>
+                    <div class="input-group">
+                        <span class="input-group-text bg-light"><i class="bi bi-lock"></i></span>
+                        <input type="password" id="login_password" class="form-control" placeholder="Enter password" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">
+                    <i class="bi bi-box-arrow-in-right me-1"></i>Sign In
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MAIN APP SHELL ==================== -->
+<div id="appShell" class="d-none-important">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top shadow-sm">
+        <div class="container-fluid px-lg-4">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="#dashboard" data-nav="dashboard">
+                <span class="brand-logo-wrap">
+                    <img src="logo/KK%20ENTERPRISE.png" alt="K K Enterprise logo" class="brand-logo">
+                </span>
+                <span>K K Enterprise</span>
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="mainNav">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    <li class="nav-item">
+                        <a class="nav-link active fw-semibold" data-nav="dashboard">
+                            <i class="bi bi-speedometer2 me-1"></i>Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-nav="transactions">
+                            <i class="bi bi-journal-text me-1"></i>Transactions Ledger
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-nav="monthly">
+                            <i class="bi bi-calendar3 me-1"></i>Monthly Report
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" data-nav="accounts">
+                            <i class="bi bi-people me-1"></i>People &amp; QRs
+                        </a>
+                    </li>
+                </ul>
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mt-lg-0">
+                    <!-- Excel & Sync Dropdown -->
+                    <div class="dropdown">
+                        <button class="btn btn-outline-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <span id="syncStatusDot" class="sync-dot local"></span>
+                            <i class="bi bi-file-earmark-excel me-1"></i>Excel / Sync
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <li>
+                                <button type="button" class="dropdown-item" id="btnExportExcel">
+                                    <i class="bi bi-download me-2 text-success"></i>Export Excel (.xlsx)
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button" class="dropdown-item" id="btnImportExcelTrigger">
+                                    <i class="bi bi-upload me-2 text-primary"></i>Import Excel (.xlsx)
+                                </button>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#cloudSyncModal">
+                                    <i class="bi bi-cloud-arrow-up me-2 text-info"></i>Google Sheets Live Sync
+                                </button>
+                            </li>
+                            <li id="liSyncNow" class="d-none">
+                                <button type="button" class="dropdown-item" id="btnSyncNow">
+                                    <i class="bi bi-arrow-repeat me-2 text-warning"></i>Refresh from Google Sheet
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+                    <input type="file" id="excelFileInput" accept=".xlsx,.xls" class="d-none">
+
+                    <!-- User Dropdown -->
+                    <div class="dropdown">
+                        <button class="btn btn-outline-info btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-person-circle me-1"></i><span id="navUsername">kano</span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <li>
+                                <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#changePasswordModal">
+                                    <i class="bi bi-key me-2"></i>Change Password
+                                </button>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <button type="button" class="dropdown-item text-danger" id="btnLogout">
+                                    <i class="bi bi-box-arrow-right me-2"></i>Logout
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container-fluid px-lg-4 py-4">
+        <!-- Flash Alert Container -->
+        <div id="flashContainer"></div>
+
+        <!-- ==================== VIEW 1: DASHBOARD ==================== -->
+        <section id="view-dashboard" class="app-view">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body py-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <div class="btn-group" role="group" aria-label="Date navigation">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="dashPrevDate" title="Previous Day">
+                                    <i class="bi bi-chevron-left"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="dashTodayDate">
+                                    Today
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="dashNextDate" title="Next Day">
+                                    <i class="bi bi-chevron-right"></i>
+                                </button>
+                            </div>
+                            <input type="date" id="dashDateInput" class="form-control form-control-sm" style="width: auto;" aria-label="Select Date">
+                            <span class="text-muted small d-none d-md-inline">
+                                Showing: <strong id="dashDateLabel"></strong>
+                            </span>
+                        </div>
+                        <div>
+                            <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold" id="btnOpenAddTx">
+                                <i class="bi bi-plus-lg me-1"></i>Add Transaction
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4 Global Daily KPI Cards -->
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="card kpi-card kpi-credit h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold">Selected Date Credit</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="kpiDayCredit">₹0.00</div>
+                                </div>
+                                <i class="bi bi-arrow-down-left-circle fs-3 opacity-75"></i>
+                            </div>
+                            <div class="small text-white-50 mt-2">Loaded / received on <span class="dash-date-short"></span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="card kpi-card kpi-debit h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold">Selected Date Debit</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="kpiDayDebit">₹0.00</div>
+                                </div>
+                                <i class="bi bi-arrow-up-right-circle fs-3 opacity-75"></i>
+                            </div>
+                            <div class="small text-white-50 mt-2">Paid out on <span class="dash-date-short"></span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="card kpi-card kpi-net h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold">Selected Date Net Flow</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="kpiDayNet">₹0.00</div>
+                                </div>
+                                <i class="bi bi-activity fs-3 opacity-75"></i>
+                            </div>
+                            <div class="small text-white-50 mt-2">Day Credit &minus; Day Debit</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="card kpi-card kpi-holding h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold">Total Available Holding</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="kpiTotalHolding">₹0.00</div>
+                                </div>
+                                <i class="bi bi-wallet2 fs-3 opacity-75"></i>
+                            </div>
+                            <div class="small text-white-50 mt-2">Across <span id="kpiActiveCount">0</span> active QR accounts</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Active QR Accounts Grid -->
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-grid-3x3-gap me-2 text-primary"></i>Active QR Accounts</h5>
+                <button type="button" class="btn btn-link btn-sm text-decoration-none" data-nav="accounts">
+                    Manage Accounts <i class="bi bi-arrow-right"></i>
+                </button>
+            </div>
+            <div id="dashAccountsGrid" class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 mb-4"></div>
+
+            <!-- Transactions on Selected Date -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h6 class="mb-0 fw-bold">
+                        <i class="bi bi-clock-history me-2 text-primary"></i>Transactions on <span class="dash-date-short"></span>
+                        <span class="badge bg-secondary ms-1" id="dashTxCount">0</span>
+                    </h6>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnViewInLedger">
+                        View in Full Ledger
+                    </button>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Person / QR</th>
+                                <th>Type</th>
+                                <th class="text-end">Amount</th>
+                                <th>Card / Source Tag</th>
+                                <th>Remarks</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashTxTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== VIEW 2: TRANSACTIONS LEDGER ==================== -->
+        <section id="view-transactions" class="app-view d-none">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h4 class="mb-0 fw-bold"><i class="bi bi-journal-text me-2 text-primary"></i>Transactions Ledger</h4>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btnExportCsv">
+                        <i class="bi bi-filetype-csv me-1"></i>Export CSV
+                    </button>
+                    <button type="button" class="btn btn-success btn-sm fw-semibold" id="btnExportLedgerExcel">
+                        <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btnLedgerNewEntry">
+                        <i class="bi bi-plus-lg me-1"></i>New Entry
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Person / QR</label>
+                            <select id="filterAccount" class="form-select form-select-sm"></select>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Type</label>
+                            <select id="filterType" class="form-select form-select-sm">
+                                <option value="">All</option>
+                                <option value="credit">Credit</option>
+                                <option value="debit">Debit</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Start Date</label>
+                            <input type="date" id="filterStartDate" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small fw-semibold mb-1">End Date</label>
+                            <input type="date" id="filterEndDate" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold mb-1">Search (Card / Remarks)</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" id="filterSearch" class="form-control" placeholder="e.g., HDFC, Bill Pay">
+                                <button type="button" class="btn btn-outline-secondary" id="btnResetFilters" title="Reset Filters">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Summary Strip -->
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-md-4">
+                    <div class="card border-0 shadow-sm border-start border-4 border-success">
+                        <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                            <span class="small text-muted fw-semibold">Filtered Total Credit</span>
+                            <span class="fs-5 fw-bold text-credit tabular-nums" id="ledgerSumCredit">₹0.00</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-md-4">
+                    <div class="card border-0 shadow-sm border-start border-4 border-danger">
+                        <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                            <span class="small text-muted fw-semibold">Filtered Total Debit</span>
+                            <span class="fs-5 fw-bold text-debit tabular-nums" id="ledgerSumDebit">₹0.00</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-md-4">
+                    <div class="card border-0 shadow-sm border-start border-4 border-primary">
+                        <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                            <span class="small text-muted fw-semibold">Filtered Net (<span id="ledgerCount">0</span> entries)</span>
+                            <span class="fs-5 fw-bold tabular-nums" id="ledgerSumNet">₹0.00</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ledger Table -->
+            <div class="card border-0 shadow-sm">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date</th>
+                                <th>Person / QR</th>
+                                <th>Type</th>
+                                <th class="text-end">Amount</th>
+                                <th>Card / Source Tag</th>
+                                <th>Remarks</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ledgerTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== VIEW 3: MONTHLY REPORT ==================== -->
+        <section id="view-monthly" class="app-view d-none">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body py-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <h5 class="mb-0 fw-bold me-2"><i class="bi bi-calendar3 me-2 text-primary"></i>Monthly Report</h5>
+                            <div class="btn-group" role="group">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="monthPrev" title="Previous Month">
+                                    <i class="bi bi-chevron-left"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="monthCurr">
+                                    This Month
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="monthNext" title="Next Month">
+                                    <i class="bi bi-chevron-right"></i>
+                                </button>
+                            </div>
+                            <input type="month" id="monthInput" class="form-control form-control-sm" style="width: auto;" aria-label="Select Month">
+                        </div>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="btnViewMonthEntries">
+                            <i class="bi bi-journal-text me-1"></i>View <span id="monthBtnLabel"></span> Entries
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-md-4">
+                    <div class="card kpi-card kpi-credit h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold">Total Monthly Credit</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="mKpiCredit">₹0.00</div>
+                                </div>
+                                <i class="bi bi-arrow-down-left-circle fs-3 opacity-75"></i>
+                            </div>
+                            <div class="small text-white-50 mt-2 month-full-label"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-md-4">
+                    <div class="card kpi-card kpi-debit h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold">Total Monthly Debit (Payouts)</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="mKpiDebit">₹0.00</div>
+                                </div>
+                                <i class="bi bi-arrow-up-right-circle fs-3 opacity-75"></i>
+                            </div>
+                            <div class="small text-white-50 mt-2">Expenses / bill payments in <span class="month-full-label"></span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-md-4">
+                    <div class="card kpi-card kpi-net h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold">Monthly Net Difference</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="mKpiNet">₹0.00</div>
+                                </div>
+                                <i class="bi bi-graph-up-arrow fs-3 opacity-75"></i>
+                            </div>
+                            <div class="small text-white-50 mt-2">Monthly Credit &minus; Monthly Debit</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3">
+                    <h6 class="mb-0 fw-bold">Person-Wise Breakdown &mdash; <span class="month-full-label"></span></h6>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Person / QR Account</th>
+                                <th class="text-end">Opening Balance<br><span class="fw-normal text-muted" style="font-size: 0.72rem;">(Start of Month)</span></th>
+                                <th class="text-end">Monthly Credit</th>
+                                <th class="text-end">Monthly Debit</th>
+                                <th class="text-end">Monthly Net Change</th>
+                                <th class="text-end">Closing Balance</th>
+                            </tr>
+                        </thead>
+                        <tbody id="monthlyTableBody"></tbody>
+                        <tfoot id="monthlyTableFoot" class="table-light fw-bold"></tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== VIEW 4: PEOPLE & QRs ==================== -->
+        <section id="view-accounts" class="app-view d-none">
+            <div class="row g-4">
+                <div class="col-12 col-lg-4">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-white py-3">
+                            <h6 class="mb-0 fw-bold"><i class="bi bi-person-plus me-2 text-primary"></i>Add New Person / QR</h6>
+                        </div>
+                        <div class="card-body">
+                            <form id="addAccountForm">
+                                <div class="mb-3">
+                                    <label for="acc_person_name" class="form-label fw-semibold">Person Name <span class="text-danger">*</span></label>
+                                    <input type="text" id="acc_person_name" class="form-control" maxlength="100" placeholder="e.g., Rahul - HDFC QR" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="acc_qr_label" class="form-label fw-semibold">QR Label / UPI ID</label>
+                                    <input type="text" id="acc_qr_label" class="form-control" maxlength="100" placeholder="e.g., rahul@okhdfcbank">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="acc_phone" class="form-label fw-semibold">Phone Number</label>
+                                    <input type="text" id="acc_phone" class="form-control" maxlength="20" placeholder="e.g., 9876543210">
+                                </div>
+                                <div class="mb-3">
+                                    <label for="acc_opening_balance" class="form-label fw-semibold">Opening Balance (₹)</label>
+                                    <input type="number" id="acc_opening_balance" class="form-control tabular-nums" step="0.01" value="0.00" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="acc_qr_image" class="form-label fw-semibold">QR Code Image</label>
+                                    <input type="file" id="acc_qr_image" class="form-control" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                                    <div class="form-text">Optional. Auto-compressed for fast sync.</div>
+                                </div>
+                                <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                                    <i class="bi bi-plus-circle me-1"></i>Add QR Account
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-lg-8">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold"><i class="bi bi-people me-2 text-primary"></i>Existing QR Accounts</h6>
+                            <span class="badge bg-secondary" id="accountsTotalBadge">0 total</span>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>QR</th>
+                                        <th>Person &amp; Details</th>
+                                        <th class="text-end">Opening</th>
+                                        <th class="text-end">Current Balance</th>
+                                        <th>Status</th>
+                                        <th class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="accountsTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!-- ==================== MODALS ==================== -->
+
+<!-- Quick Add Transaction Modal -->
+<div class="modal fade" id="quickTxModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="addTxForm" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Add Transaction</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="add_qr_account_id" class="form-label fw-semibold">Person / QR Account</label>
+                    <select id="add_qr_account_id" class="form-select" required></select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold d-block">Transaction Type</label>
+                    <div class="btn-group w-100" role="group">
+                        <input type="radio" class="btn-check" name="add_type" id="add_type_credit" value="credit" checked>
+                        <label class="btn btn-outline-success" for="add_type_credit"><i class="bi bi-plus-circle me-1"></i>Credit (In)</label>
+                        <input type="radio" class="btn-check" name="add_type" id="add_type_debit" value="debit">
+                        <label class="btn btn-outline-danger" for="add_type_debit"><i class="bi bi-dash-circle me-1"></i>Debit (Out)</label>
+                    </div>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label for="add_amount" class="form-label fw-semibold">Amount (₹)</label>
+                        <input type="number" id="add_amount" class="form-control tabular-nums" step="0.01" min="0.01" placeholder="0.00" required>
+                    </div>
+                    <div class="col-6">
+                        <label for="add_date" class="form-label fw-semibold">Date</label>
+                        <input type="date" id="add_date" class="form-control" required>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label for="add_card_tag" class="form-label fw-semibold">Card / Source Tag</label>
+                    <input type="text" id="add_card_tag" class="form-control" maxlength="100" placeholder="e.g., HDFC Regalia, SBI Cashback, Bill Pay">
+                </div>
+                <div class="mb-0">
+                    <label for="add_remarks" class="form-label fw-semibold">Remarks</label>
+                    <textarea id="add_remarks" class="form-control" rows="2" placeholder="Optional notes..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Save Transaction</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Transaction Modal -->
+<div class="modal fade" id="editTxModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="editTxForm" class="modal-content">
+            <input type="hidden" id="edit_tx_id">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Edit Transaction</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="edit_qr_account_id" class="form-label fw-semibold">Person / QR Account</label>
+                    <select id="edit_qr_account_id" class="form-select" required></select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold d-block">Transaction Type</label>
+                    <div class="btn-group w-100" role="group">
+                        <input type="radio" class="btn-check" name="edit_type" id="edit_type_credit" value="credit">
+                        <label class="btn btn-outline-success" for="edit_type_credit">Credit (In)</label>
+                        <input type="radio" class="btn-check" name="edit_type" id="edit_type_debit" value="debit">
+                        <label class="btn btn-outline-danger" for="edit_type_debit">Debit (Out)</label>
+                    </div>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label for="edit_amount" class="form-label fw-semibold">Amount (₹)</label>
+                        <input type="number" id="edit_amount" class="form-control tabular-nums" step="0.01" min="0.01" required>
+                    </div>
+                    <div class="col-6">
+                        <label for="edit_date" class="form-label fw-semibold">Date</label>
+                        <input type="date" id="edit_date" class="form-control" required>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label for="edit_card_tag" class="form-label fw-semibold">Card / Source Tag</label>
+                    <input type="text" id="edit_card_tag" class="form-control" maxlength="100">
+                </div>
+                <div class="mb-0">
+                    <label for="edit_remarks" class="form-label fw-semibold">Remarks</label>
+                    <textarea id="edit_remarks" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Update Transaction</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Account Modal -->
+<div class="modal fade" id="editAccountModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="editAccountForm" class="modal-content">
+            <input type="hidden" id="edit_acc_id">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Edit QR Account</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="edit_person_name" class="form-label fw-semibold">Person Name <span class="text-danger">*</span></label>
+                    <input type="text" id="edit_person_name" class="form-control" maxlength="100" required>
+                </div>
+                <div class="mb-3">
+                    <label for="edit_qr_label" class="form-label fw-semibold">QR Label / UPI ID</label>
+                    <input type="text" id="edit_qr_label" class="form-control" maxlength="100">
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label for="edit_phone" class="form-label fw-semibold">Phone</label>
+                        <input type="text" id="edit_phone" class="form-control" maxlength="20">
+                    </div>
+                    <div class="col-6">
+                        <label for="edit_opening_balance" class="form-label fw-semibold">Opening Balance (₹)</label>
+                        <input type="number" id="edit_opening_balance" class="form-control tabular-nums" step="0.01" required>
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label for="edit_qr_image" class="form-label fw-semibold">Replace QR Image</label>
+                    <input type="file" id="edit_qr_image" class="form-control" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                </div>
+                <div class="form-check" id="removeQrWrapper" style="display:none;">
+                    <input class="form-check-input" type="checkbox" id="remove_qr_image">
+                    <label class="form-check-label small text-danger" for="remove_qr_image">Remove existing QR image</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- QR Image Preview Modal -->
+<div class="modal fade" id="qrPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="qrPreviewModalLabel">QR Code</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center p-4">
+                <img id="qrPreviewImg" src="" alt="QR Code" class="img-fluid rounded border shadow-sm" style="max-height: 420px;">
+                <p id="qrPreviewSubtitle" class="text-muted small mt-3 mb-0"></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Change Password Modal -->
+<div class="modal fade" id="changePasswordModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="changePasswordForm" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-key me-2 text-primary"></i>Change Password</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="current_password" class="form-label fw-semibold">Current Password</label>
+                    <input type="password" id="current_password" class="form-control" required>
+                </div>
+                <div class="mb-3">
+                    <label for="new_password" class="form-label fw-semibold">New Password</label>
+                    <input type="password" id="new_password" class="form-control" minlength="6" required>
+                    <div class="form-text">Minimum 6 characters.</div>
+                </div>
+                <div class="mb-0">
+                    <label for="confirm_password" class="form-label fw-semibold">Confirm New Password</label>
+                    <input type="password" id="confirm_password" class="form-control" minlength="6" required>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary fw-semibold">Update Password</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Google Sheets Cloud Sync Modal -->
+<div class="modal fade" id="cloudSyncModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <form id="cloudSyncForm" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-cloud-arrow-up me-2 text-success"></i>Google Sheets Live Sync (Phone + PC)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted">
+                    Connect a free Google Sheet so every Add, Edit, and Delete automatically saves to your online spreadsheet and syncs between your <strong>phone and computer</strong>.
+                </p>
+                <div class="mb-3">
+                    <label for="sync_url" class="form-label fw-semibold">Google Apps Script Web App URL</label>
+                    <input type="url" id="sync_url" class="form-control" placeholder="https://script.google.com/macros/s/...../exec">
+                    <div class="form-text">Leave blank to use Local Storage + manual Excel (.xlsx) Export/Import only.</div>
+                </div>
+                <div class="alert alert-light border small mb-0">
+                    <strong>Quick 2-minute setup:</strong>
+                    <ol class="mb-0 mt-1 ps-3">
+                        <li>Open <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> to create a Google Sheet.</li>
+                        <li>Go to <strong>Extensions &rarr; Apps Script</strong> and paste the code from <code>google-apps-script.gs</code>.</li>
+                        <li>Click <strong>Deploy &rarr; New deployment &rarr; Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>).</li>
+                        <li>Copy the Web App URL and paste it above. Use the same URL on your phone!</li>
+                    </ol>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-danger me-auto" id="btnDisconnectSync">Disconnect</button>
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-success fw-semibold">Save &amp; Sync Now</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- SheetJS for real Excel (.xlsx) Export & Import -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

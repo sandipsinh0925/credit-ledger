@@ -1,0 +1,1268 @@
+/* ==========================================================================
+   K K Enterprise — Credit Card & QR Ledger (Static + Excel + Google Sheets)
+   ========================================================================== */
+
+(function () {
+    'use strict';
+
+    // ------------------------------------------------------------------
+    // Storage Keys & Defaults
+    // ------------------------------------------------------------------
+    const KEYS = {
+        ACCOUNTS: 'kk_ledger_accounts_v1',
+        TRANSACTIONS: 'kk_ledger_transactions_v1',
+        AUTH_USER: 'kk_ledger_auth_user_v1',
+        SESSION: 'kk_ledger_session_v1',
+        SYNC_URL: 'kk_ledger_sync_url_v1'
+    };
+
+    const DEFAULT_USER = { username: 'kano', password: 'Kano@1010', full_name: 'Kano' };
+
+    const SEED_ACCOUNTS = [
+        { id: 1, person_name: 'Person 1 - HDFC QR', qr_label: 'person1@okhdfcbank', phone: '9876543210', qr_image: '', opening_balance: 0, is_active: 1 },
+        { id: 2, person_name: 'Person 2 - SBI QR', qr_label: 'person2@oksbi', phone: '9876543211', qr_image: '', opening_balance: 0, is_active: 1 },
+        { id: 3, person_name: 'Person 3 - ICICI QR', qr_label: 'person3@okicici', phone: '9876543212', qr_image: '', opening_balance: 0, is_active: 1 },
+        { id: 4, person_name: 'Person 4 - Kotak QR', qr_label: 'person4@kotak', phone: '9876543213', qr_image: '', opening_balance: 0, is_active: 1 },
+        { id: 5, person_name: 'Person 5 - Canara QR', qr_label: 'person5@cnrb', phone: '9876543214', qr_image: '', opening_balance: 0, is_active: 1 },
+        { id: 6, person_name: 'Person 6 - Axis QR', qr_label: 'person6@okaxis', phone: '9876543215', qr_image: '', opening_balance: 0, is_active: 1 }
+    ];
+
+    // ------------------------------------------------------------------
+    // App State
+    // ------------------------------------------------------------------
+    let state = {
+        accounts: [],
+        transactions: [],
+        currentView: 'dashboard',
+        selectedDate: getTodayStr(),
+        selectedMonth: getTodayStr().slice(0, 7),
+        filters: {
+            account_id: '',
+            type: '',
+            start_date: '',
+            end_date: '',
+            search: ''
+        }
+    };
+
+    // Bootstrap Modal instances
+    let modals = {};
+
+    // ------------------------------------------------------------------
+    // Utility Helpers
+    // ------------------------------------------------------------------
+    function getTodayStr() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+
+    function addDays(dateStr, delta) {
+        const parts = dateStr.split('-').map(Number);
+        const dt = new Date(parts[0], parts[1] - 1, parts[2] + delta);
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+
+    function addMonths(monthStr, delta) {
+        const parts = monthStr.split('-').map(Number);
+        const dt = new Date(parts[0], parts[1] - 1 + delta, 1);
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        return `${y}-${m}`;
+    }
+
+    function getMonthEnd(monthStr) {
+        const parts = monthStr.split('-').map(Number);
+        const dt = new Date(parts[0], parts[1], 0);
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+
+    function formatDateNice(dateStr, includeWeekday = false) {
+        if (!dateStr) return '';
+        const parts = dateStr.split('-').map(Number);
+        const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+        const opts = includeWeekday
+            ? { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }
+            : { day: '2-digit', month: 'short', year: 'numeric' };
+        return dt.toLocaleDateString('en-IN', opts);
+    }
+
+    function formatMonthNice(monthStr, shortMonth = false) {
+        const parts = monthStr.split('-').map(Number);
+        const dt = new Date(parts[0], parts[1] - 1, 1);
+        return dt.toLocaleDateString('en-IN', { month: shortMonth ? 'short' : 'long', year: 'numeric' });
+    }
+
+    function formatINR(amount, showPlus = false) {
+        let num = Number(amount) || 0;
+        let prefix = '';
+        if (num < 0) {
+            prefix = '-';
+            num = Math.abs(num);
+        } else if (showPlus && num > 0) {
+            prefix = '+';
+        }
+        return prefix + '₹' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function esc(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function showFlash(type, message) {
+        const container = document.getElementById('flashContainer');
+        const icon = type === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill';
+        const cls = type === 'success' ? 'alert-success' : 'alert-danger';
+        container.innerHTML = `
+            <div class="alert ${cls} alert-dismissible fade show shadow-sm" role="alert">
+                <i class="bi ${icon} me-2"></i>${esc(message)}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        `;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function nextId(list) {
+        if (!list.length) return 1;
+        return Math.max(...list.map(x => Number(x.id) || 0)) + 1;
+    }
+
+    function normalizeAccount(a) {
+        return {
+            id: Number(a.id),
+            person_name: String(a.person_name || '').trim(),
+            qr_label: String(a.qr_label || '').trim(),
+            phone: String(a.phone || '').trim(),
+            qr_image: String(a.qr_image || ''),
+            opening_balance: Number(Number(a.opening_balance || 0).toFixed(2)),
+            is_active: Number(a.is_active) === 0 ? 0 : 1
+        };
+    }
+
+    function normalizeTx(t) {
+        return {
+            id: Number(t.id),
+            qr_account_id: Number(t.qr_account_id),
+            type: String(t.type || 'credit').toLowerCase() === 'debit' ? 'debit' : 'credit',
+            amount: Number(Number(t.amount || 0).toFixed(2)),
+            transaction_date: String(t.transaction_date || getTodayStr()).slice(0, 10),
+            card_tag: String(t.card_tag || '').trim(),
+            remarks: String(t.remarks || '').trim()
+        };
+    }
+
+    // Compress uploaded QR image to small base64 JPEG/PNG so it fits in localStorage & Google Sheets
+    function compressImageFile(file, maxDim = 380) {
+        return new Promise((resolve, reject) => {
+            if (!file) return resolve('');
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('Failed to read image file.'));
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onerror = () => reject(new Error('Invalid image file.'));
+                img.onload = () => {
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) {
+                            h = Math.round((h * maxDim) / w);
+                            w = maxDim;
+                        } else {
+                            w = Math.round((w * maxDim) / h);
+                            h = maxDim;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', 0.78));
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Data Persistence (LocalStorage + Optional Google Sheets Sync)
+    // ------------------------------------------------------------------
+    function loadLocalData() {
+        const rawAcc = localStorage.getItem(KEYS.ACCOUNTS);
+        const rawTx = localStorage.getItem(KEYS.TRANSACTIONS);
+
+        if (rawAcc) {
+            try {
+                state.accounts = JSON.parse(rawAcc).map(normalizeAccount);
+            } catch {
+                state.accounts = SEED_ACCOUNTS.map(normalizeAccount);
+            }
+        } else {
+            state.accounts = SEED_ACCOUNTS.map(normalizeAccount);
+            localStorage.setItem(KEYS.ACCOUNTS, JSON.stringify(state.accounts));
+        }
+
+        if (rawTx) {
+            try {
+                state.transactions = JSON.parse(rawTx).map(normalizeTx);
+            } catch {
+                state.transactions = [];
+            }
+        } else {
+            state.transactions = [];
+            localStorage.setItem(KEYS.TRANSACTIONS, JSON.stringify(state.transactions));
+        }
+    }
+
+    function saveLocalData() {
+        localStorage.setItem(KEYS.ACCOUNTS, JSON.stringify(state.accounts));
+        localStorage.setItem(KEYS.TRANSACTIONS, JSON.stringify(state.transactions));
+    }
+
+    function getSyncUrl() {
+        return (localStorage.getItem(KEYS.SYNC_URL) || '').trim();
+    }
+
+    function updateSyncBadge() {
+        const url = getSyncUrl();
+        const dot = document.getElementById('syncStatusDot');
+        const liSync = document.getElementById('liSyncNow');
+        if (url) {
+            dot.classList.remove('local');
+            dot.classList.add('cloud');
+            liSync.classList.remove('d-none');
+        } else {
+            dot.classList.remove('cloud');
+            dot.classList.add('local');
+            liSync.classList.add('d-none');
+        }
+    }
+
+    async function pushToGoogleSheets() {
+        const url = getSyncUrl();
+        if (!url) return;
+        try {
+            await fetch(url, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                    action: 'sync_all',
+                    accounts: state.accounts,
+                    transactions: state.transactions
+                })
+            });
+        } catch (err) {
+            console.warn('Google Sheets push error:', err);
+        }
+    }
+
+    async function pullFromGoogleSheets(silent = false) {
+        const url = getSyncUrl();
+        if (!url) return false;
+        try {
+            const res = await fetch(url, { method: 'GET' });
+            const data = await res.json();
+            if (!data || !data.ok) {
+                throw new Error((data && data.error) || 'Invalid response from Google Sheets.');
+            }
+            if (Array.isArray(data.accounts) && data.accounts.length > 0) {
+                state.accounts = data.accounts.map(normalizeAccount);
+            }
+            if (Array.isArray(data.transactions)) {
+                state.transactions = data.transactions.map(normalizeTx);
+            }
+            saveLocalData();
+            renderCurrentView();
+            if (!silent) showFlash('success', 'Synced latest data from Google Sheets!');
+            return true;
+        } catch (err) {
+            if (!silent) showFlash('error', 'Could not fetch from Google Sheets: ' + err.message);
+            return false;
+        }
+    }
+
+    function persistAndSync() {
+        saveLocalData();
+        pushToGoogleSheets();
+    }
+
+    // ------------------------------------------------------------------
+    // Excel (.xlsx) Export & Import (SheetJS)
+    // ------------------------------------------------------------------
+    function exportToExcel() {
+        if (typeof XLSX === 'undefined') {
+            showFlash('error', 'Excel library failed to load. Check your internet connection.');
+            return;
+        }
+        const wb = XLSX.utils.book_new();
+        const accSheet = XLSX.utils.json_to_sheet(state.accounts);
+        const txSheet = XLSX.utils.json_to_sheet(state.transactions);
+        XLSX.utils.book_append_sheet(wb, accSheet, 'qr_accounts');
+        XLSX.utils.book_append_sheet(wb, txSheet, 'transactions');
+
+        const ts = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
+        XLSX.writeFile(wb, `kk_enterprise_ledger_${ts}.xlsx`);
+        showFlash('success', 'Excel file (.xlsx) exported successfully.');
+    }
+
+    function importFromExcel(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const wb = XLSX.read(data, { type: 'array' });
+
+                const accSheet = wb.Sheets['qr_accounts'];
+                const txSheet = wb.Sheets['transactions'];
+
+                if (!accSheet && !txSheet) {
+                    throw new Error('Excel file must contain "qr_accounts" and/or "transactions" sheets.');
+                }
+                if (accSheet) {
+                    const rows = XLSX.utils.sheet_to_json(accSheet);
+                    state.accounts = rows.map(normalizeAccount);
+                }
+                if (txSheet) {
+                    const rows = XLSX.utils.sheet_to_json(txSheet);
+                    state.transactions = rows.map(normalizeTx);
+                }
+                persistAndSync();
+                renderCurrentView();
+                showFlash('success', `Imported ${state.accounts.length} accounts and ${state.transactions.length} transactions from Excel.`);
+            } catch (err) {
+                showFlash('error', 'Import failed: ' + err.message);
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function exportFilteredCsv() {
+        const filtered = getFilteredTransactions();
+        const accMap = getAccountMap();
+        const headers = ['ID', 'Date', 'Person / QR', 'QR Label', 'Type', 'Amount (INR)', 'Card / Source Tag', 'Remarks'];
+        const rows = [headers];
+        filtered.forEach(tx => {
+            const acc = accMap[tx.qr_account_id] || {};
+            rows.push([
+                tx.id,
+                tx.transaction_date,
+                acc.person_name || 'Unknown',
+                acc.qr_label || '',
+                tx.type.toUpperCase(),
+                tx.amount.toFixed(2),
+                tx.card_tag || '',
+                tx.remarks || ''
+            ]);
+        });
+        const csvContent = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const ts = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
+        a.href = url;
+        a.download = `transactions_ledger_${ts}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    // ------------------------------------------------------------------
+    // Auth
+    // ------------------------------------------------------------------
+    function getStoredUser() {
+        try {
+            const raw = localStorage.getItem(KEYS.AUTH_USER);
+            if (raw) return JSON.parse(raw);
+        } catch {}
+        localStorage.setItem(KEYS.AUTH_USER, JSON.stringify(DEFAULT_USER));
+        return { ...DEFAULT_USER };
+    }
+
+    function isLoggedIn() {
+        return localStorage.getItem(KEYS.SESSION) === '1';
+    }
+
+    function showAuthOrApp() {
+        const loginScreen = document.getElementById('loginScreen');
+        const appShell = document.getElementById('appShell');
+        if (isLoggedIn()) {
+            loginScreen.classList.add('d-none-important');
+            appShell.classList.remove('d-none-important');
+            const user = getStoredUser();
+            document.getElementById('navUsername').textContent = user.username;
+            updateSyncBadge();
+            renderCurrentView();
+            if (getSyncUrl()) {
+                pullFromGoogleSheets(true);
+            }
+        } else {
+            appShell.classList.add('d-none-important');
+            loginScreen.classList.remove('d-none-important');
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Navigation & Rendering
+    // ------------------------------------------------------------------
+    function getAccountMap() {
+        const map = {};
+        state.accounts.forEach(a => { map[a.id] = a; });
+        return map;
+    }
+
+    function switchView(viewName) {
+        state.currentView = viewName;
+        document.querySelectorAll('.app-view').forEach(el => el.classList.add('d-none'));
+        const target = document.getElementById('view-' + viewName);
+        if (target) target.classList.remove('d-none');
+
+        document.querySelectorAll('[data-nav]').forEach(link => {
+            if (link.classList.contains('nav-link')) {
+                if (link.dataset.nav === viewName) {
+                    link.classList.add('active', 'fw-semibold');
+                } else {
+                    link.classList.remove('active', 'fw-semibold');
+                }
+            }
+        });
+
+        // Close mobile navbar if open
+        const navCollapse = document.getElementById('mainNav');
+        if (navCollapse && navCollapse.classList.contains('show')) {
+            bootstrap.Collapse.getOrCreateInstance(navCollapse).hide();
+        }
+
+        renderCurrentView();
+    }
+
+    function renderCurrentView() {
+        populateAccountDropdowns();
+        if (state.currentView === 'dashboard') renderDashboard();
+        else if (state.currentView === 'transactions') renderTransactions();
+        else if (state.currentView === 'monthly') renderMonthlyReport();
+        else if (state.currentView === 'accounts') renderAccounts();
+    }
+
+    function populateAccountDropdowns() {
+        const active = state.accounts.filter(a => a.is_active === 1);
+        const sortedAll = [...state.accounts].sort((a, b) => (b.is_active - a.is_active) || a.person_name.localeCompare(b.person_name));
+
+        // Add Tx dropdown (active only)
+        const addSel = document.getElementById('add_qr_account_id');
+        const prevAdd = addSel.value;
+        addSel.innerHTML = '<option value="">-- Select Account --</option>' +
+            active.map(a => `<option value="${a.id}">${esc(a.person_name)}</option>`).join('');
+        if (prevAdd) addSel.value = prevAdd;
+
+        // Edit Tx dropdown (all)
+        const editSel = document.getElementById('edit_qr_account_id');
+        editSel.innerHTML = sortedAll.map(a =>
+            `<option value="${a.id}">${esc(a.person_name)}${a.is_active ? '' : ' (Inactive)'}</option>`
+        ).join('');
+
+        // Filter dropdown (all)
+        const filterSel = document.getElementById('filterAccount');
+        filterSel.innerHTML = '<option value="">All Accounts</option>' +
+            sortedAll.map(a =>
+                `<option value="${a.id}">${esc(a.person_name)}${a.is_active ? '' : ' (Inactive)'}</option>`
+            ).join('');
+        filterSel.value = state.filters.account_id;
+    }
+
+    // ------------------------------------------------------------------
+    // VIEW 1: DASHBOARD
+    // ------------------------------------------------------------------
+    function renderDashboard() {
+        const d = state.selectedDate;
+        const today = getTodayStr();
+        document.getElementById('dashDateInput').value = d;
+        document.getElementById('dashDateLabel').textContent = formatDateNice(d, true);
+        document.querySelectorAll('.dash-date-short').forEach(el => { el.textContent = formatDateNice(d, false); });
+
+        const todayBtn = document.getElementById('dashTodayDate');
+        if (d === today) todayBtn.classList.add('active');
+        else todayBtn.classList.remove('active');
+
+        let globalDayCredit = 0;
+        let globalDayDebit = 0;
+
+        // Precompute per-account totals
+        const totals = {};
+        state.accounts.forEach(a => {
+            totals[a.id] = { totalCredit: 0, totalDebit: 0, dayCredit: 0, dayDebit: 0 };
+        });
+
+        state.transactions.forEach(tx => {
+            if (tx.transaction_date === d) {
+                if (tx.type === 'credit') globalDayCredit += tx.amount;
+                else globalDayDebit += tx.amount;
+            }
+            const t = totals[tx.qr_account_id];
+            if (t) {
+                if (tx.type === 'credit') {
+                    t.totalCredit += tx.amount;
+                    if (tx.transaction_date === d) t.dayCredit += tx.amount;
+                } else {
+                    t.totalDebit += tx.amount;
+                    if (tx.transaction_date === d) t.dayDebit += tx.amount;
+                }
+            }
+        });
+
+        const activeAccounts = state.accounts.filter(a => a.is_active === 1);
+        let totalHolding = 0;
+
+        const gridHtml = activeAccounts.length === 0
+            ? `<div class="col-12"><div class="alert alert-info">No active QR accounts found. Go to <strong>People &amp; QRs</strong> to add one.</div></div>`
+            : activeAccounts.map(acc => {
+                const t = totals[acc.id];
+                const liveBalance = acc.opening_balance + t.totalCredit - t.totalDebit;
+                const dayNet = t.dayCredit - t.dayDebit;
+                totalHolding += liveBalance;
+
+                const qrHtml = acc.qr_image
+                    ? `<img src="${esc(acc.qr_image)}" alt="QR" class="qr-thumb btn-view-qr" title="View QR Code" data-acc-id="${acc.id}">`
+                    : `<span class="badge bg-light text-muted border"><i class="bi bi-qr-code"></i></span>`;
+
+                return `
+                    <div class="col">
+                        <div class="card qr-card bg-white h-100">
+                            <div class="card-body d-flex flex-column">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                                    <div>
+                                        <h6 class="fw-bold mb-0">${esc(acc.person_name)}</h6>
+                                        ${acc.qr_label ? `<div class="text-muted small">${esc(acc.qr_label)}</div>` : ''}
+                                    </div>
+                                    ${qrHtml}
+                                </div>
+                                <div class="mb-3">
+                                    <div class="small text-muted">Current Live Balance</div>
+                                    <div class="fs-4 fw-bold tabular-nums ${liveBalance < 0 ? 'text-debit' : 'text-dark'}">
+                                        ${formatINR(liveBalance)}
+                                    </div>
+                                </div>
+                                <div class="bg-light rounded p-2 mb-3 small">
+                                    <div class="row text-center g-1">
+                                        <div class="col-4 border-end">
+                                            <div class="text-muted" style="font-size: 0.72rem;">Day Credit</div>
+                                            <div class="fw-semibold text-credit tabular-nums">${formatINR(t.dayCredit)}</div>
+                                        </div>
+                                        <div class="col-4 border-end">
+                                            <div class="text-muted" style="font-size: 0.72rem;">Day Debit</div>
+                                            <div class="fw-semibold text-debit tabular-nums">${formatINR(t.dayDebit)}</div>
+                                        </div>
+                                        <div class="col-4">
+                                            <div class="text-muted" style="font-size: 0.72rem;">Day Net</div>
+                                            <div class="fw-semibold tabular-nums ${dayNet >= 0 ? 'text-primary' : 'text-debit'}">${formatINR(dayNet, true)}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="mt-auto d-flex gap-2">
+                                    <button type="button" class="btn btn-success btn-sm flex-fill btn-quick-tx" data-account-id="${acc.id}" data-type="credit">
+                                        <i class="bi bi-plus-circle me-1"></i>+ Credit
+                                    </button>
+                                    <button type="button" class="btn btn-danger btn-sm flex-fill btn-quick-tx" data-account-id="${acc.id}" data-type="debit">
+                                        <i class="bi bi-dash-circle me-1"></i>- Debit
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+        document.getElementById('kpiDayCredit').textContent = formatINR(globalDayCredit);
+        document.getElementById('kpiDayDebit').textContent = formatINR(globalDayDebit);
+        document.getElementById('kpiDayNet').textContent = formatINR(globalDayCredit - globalDayDebit, true);
+        document.getElementById('kpiTotalHolding').textContent = formatINR(totalHolding);
+        document.getElementById('kpiActiveCount').textContent = activeAccounts.length;
+        document.getElementById('dashAccountsGrid').innerHTML = gridHtml;
+
+        // Selected Date Transactions
+        const accMap = getAccountMap();
+        const dayTxs = state.transactions
+            .filter(t => t.transaction_date === d)
+            .sort((a, b) => b.id - a.id);
+
+        document.getElementById('dashTxCount').textContent = dayTxs.length;
+        const tbody = document.getElementById('dashTxTableBody');
+        if (dayTxs.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">No transactions recorded for ${esc(formatDateNice(d))}.</td></tr>`;
+        } else {
+            tbody.innerHTML = dayTxs.map(tx => {
+                const acc = accMap[tx.qr_account_id] || { person_name: 'Unknown', qr_label: '' };
+                return `
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">${esc(acc.person_name)}</div>
+                            ${acc.qr_label ? `<div class="small text-muted">${esc(acc.qr_label)}</div>` : ''}
+                        </td>
+                        <td>
+                            <span class="badge ${tx.type === 'credit' ? 'badge-credit' : 'badge-debit'}">${tx.type.toUpperCase()}</span>
+                        </td>
+                        <td class="text-end fw-bold tabular-nums ${tx.type === 'credit' ? 'text-credit' : 'text-debit'}">
+                            ${formatINR(tx.amount)}
+                        </td>
+                        <td>
+                            ${tx.card_tag ? `<span class="badge bg-light text-dark border">${esc(tx.card_tag)}</span>` : '<span class="text-muted">&mdash;</span>'}
+                        </td>
+                        <td class="small text-muted">${esc(tx.remarks || '—')}</td>
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-outline-primary btn-sm btn-edit-tx" data-id="${tx.id}" title="Edit"><i class="bi bi-pencil"></i></button>
+                            <button type="button" class="btn btn-outline-danger btn-sm btn-delete-tx" data-id="${tx.id}" title="Delete"><i class="bi bi-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // VIEW 2: TRANSACTIONS LEDGER
+    // ------------------------------------------------------------------
+    function getFilteredTransactions() {
+        const f = state.filters;
+        const searchLower = f.search.toLowerCase();
+        return state.transactions
+            .filter(tx => {
+                if (f.account_id && String(tx.qr_account_id) !== String(f.account_id)) return false;
+                if (f.type && tx.type !== f.type) return false;
+                if (f.start_date && tx.transaction_date < f.start_date) return false;
+                if (f.end_date && tx.transaction_date > f.end_date) return false;
+                if (searchLower) {
+                    const hay = `${tx.card_tag} ${tx.remarks}`.toLowerCase();
+                    if (!hay.includes(searchLower)) return false;
+                }
+                return true;
+            })
+            .sort((a, b) => b.transaction_date.localeCompare(a.transaction_date) || (b.id - a.id));
+    }
+
+    function renderTransactions() {
+        document.getElementById('filterAccount').value = state.filters.account_id;
+        document.getElementById('filterType').value = state.filters.type;
+        document.getElementById('filterStartDate').value = state.filters.start_date;
+        document.getElementById('filterEndDate').value = state.filters.end_date;
+        document.getElementById('filterSearch').value = state.filters.search;
+
+        const list = getFilteredTransactions();
+        const accMap = getAccountMap();
+
+        let sumCredit = 0;
+        let sumDebit = 0;
+        list.forEach(tx => {
+            if (tx.type === 'credit') sumCredit += tx.amount;
+            else sumDebit += tx.amount;
+        });
+        const sumNet = sumCredit - sumDebit;
+
+        document.getElementById('ledgerSumCredit').textContent = formatINR(sumCredit);
+        document.getElementById('ledgerSumDebit').textContent = formatINR(sumDebit);
+        document.getElementById('ledgerCount').textContent = list.length;
+        const netEl = document.getElementById('ledgerSumNet');
+        netEl.textContent = formatINR(sumNet, true);
+        netEl.className = 'fs-5 fw-bold tabular-nums ' + (sumNet >= 0 ? 'text-primary' : 'text-debit');
+
+        const tbody = document.getElementById('ledgerTableBody');
+        if (list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-5">No transactions match the selected filters.</td></tr>';
+        } else {
+            tbody.innerHTML = list.map(tx => {
+                const acc = accMap[tx.qr_account_id] || { person_name: 'Unknown', qr_label: '' };
+                return `
+                    <tr>
+                        <td class="text-nowrap tabular-nums">${esc(formatDateNice(tx.transaction_date))}</td>
+                        <td>
+                            <div class="fw-semibold">${esc(acc.person_name)}</div>
+                            ${acc.qr_label ? `<div class="small text-muted">${esc(acc.qr_label)}</div>` : ''}
+                        </td>
+                        <td>
+                            <span class="badge ${tx.type === 'credit' ? 'badge-credit' : 'badge-debit'}">${tx.type.toUpperCase()}</span>
+                        </td>
+                        <td class="text-end fw-bold tabular-nums ${tx.type === 'credit' ? 'text-credit' : 'text-debit'}">
+                            ${formatINR(tx.amount)}
+                        </td>
+                        <td>
+                            ${tx.card_tag ? `<span class="badge bg-light text-dark border">${esc(tx.card_tag)}</span>` : '<span class="text-muted">&mdash;</span>'}
+                        </td>
+                        <td class="small text-muted">${esc(tx.remarks || '—')}</td>
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-outline-primary btn-sm btn-edit-tx" data-id="${tx.id}" title="Edit"><i class="bi bi-pencil"></i></button>
+                            <button type="button" class="btn btn-outline-danger btn-sm btn-delete-tx" data-id="${tx.id}" title="Delete"><i class="bi bi-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // VIEW 3: MONTHLY REPORT
+    // ------------------------------------------------------------------
+    function renderMonthlyReport() {
+        const m = state.selectedMonth;
+        const currMonth = getTodayStr().slice(0, 7);
+        const monthStart = `${m}-01`;
+        const monthEnd = getMonthEnd(m);
+
+        document.getElementById('monthInput').value = m;
+        document.getElementById('monthBtnLabel').textContent = formatMonthNice(m, true);
+        document.querySelectorAll('.month-full-label').forEach(el => { el.textContent = formatMonthNice(m, false); });
+
+        const currBtn = document.getElementById('monthCurr');
+        if (m === currMonth) currBtn.classList.add('active');
+        else currBtn.classList.remove('active');
+
+        const sortedAccounts = [...state.accounts].sort((a, b) => (b.is_active - a.is_active) || (a.id - b.id));
+
+        let totalOpening = 0, totalCredit = 0, totalDebit = 0, totalNet = 0, totalClosing = 0;
+
+        const rowsHtml = sortedAccounts.length === 0
+            ? '<tr><td colspan="6" class="text-center text-muted py-4">No QR accounts found.</td></tr>'
+            : sortedAccounts.map(acc => {
+                let prevCredit = 0, prevDebit = 0, mCredit = 0, mDebit = 0;
+                state.transactions.forEach(tx => {
+                    if (tx.qr_account_id !== acc.id) return;
+                    if (tx.transaction_date < monthStart) {
+                        if (tx.type === 'credit') prevCredit += tx.amount;
+                        else prevDebit += tx.amount;
+                    } else if (tx.transaction_date >= monthStart && tx.transaction_date <= monthEnd) {
+                        if (tx.type === 'credit') mCredit += tx.amount;
+                        else mDebit += tx.amount;
+                    }
+                });
+
+                const opening = acc.opening_balance + prevCredit - prevDebit;
+                const net = mCredit - mDebit;
+                const closing = opening + net;
+
+                totalOpening += opening;
+                totalCredit += mCredit;
+                totalDebit += mDebit;
+                totalNet += net;
+                totalClosing += closing;
+
+                return `
+                    <tr class="${acc.is_active ? '' : 'table-secondary text-muted'}">
+                        <td>
+                            <div class="fw-semibold">
+                                ${esc(acc.person_name)}
+                                ${acc.is_active ? '' : '<span class="badge bg-secondary ms-1">Inactive</span>'}
+                            </div>
+                            ${acc.qr_label ? `<div class="small text-muted">${esc(acc.qr_label)}</div>` : ''}
+                        </td>
+                        <td class="text-end tabular-nums">${formatINR(opening)}</td>
+                        <td class="text-end tabular-nums text-credit fw-semibold">${formatINR(mCredit)}</td>
+                        <td class="text-end tabular-nums text-debit fw-semibold">${formatINR(mDebit)}</td>
+                        <td class="text-end tabular-nums fw-semibold ${net >= 0 ? 'text-primary' : 'text-debit'}">${formatINR(net, true)}</td>
+                        <td class="text-end tabular-nums fw-bold ${closing < 0 ? 'text-debit' : 'text-dark'}">${formatINR(closing)}</td>
+                    </tr>
+                `;
+            }).join('');
+
+        document.getElementById('mKpiCredit').textContent = formatINR(totalCredit);
+        document.getElementById('mKpiDebit').textContent = formatINR(totalDebit);
+        document.getElementById('mKpiNet').textContent = formatINR(totalNet, true);
+        document.getElementById('monthlyTableBody').innerHTML = rowsHtml;
+
+        document.getElementById('monthlyTableFoot').innerHTML = sortedAccounts.length === 0 ? '' : `
+            <tr>
+                <td>Total (All Accounts)</td>
+                <td class="text-end tabular-nums">${formatINR(totalOpening)}</td>
+                <td class="text-end tabular-nums text-credit">${formatINR(totalCredit)}</td>
+                <td class="text-end tabular-nums text-debit">${formatINR(totalDebit)}</td>
+                <td class="text-end tabular-nums ${totalNet >= 0 ? 'text-primary' : 'text-debit'}">${formatINR(totalNet, true)}</td>
+                <td class="text-end tabular-nums">${formatINR(totalClosing)}</td>
+            </tr>
+        `;
+    }
+
+    // ------------------------------------------------------------------
+    // VIEW 4: PEOPLE & QRs
+    // ------------------------------------------------------------------
+    function renderAccounts() {
+        const sorted = [...state.accounts].sort((a, b) => (b.is_active - a.is_active) || (a.id - b.id));
+        document.getElementById('accountsTotalBadge').textContent = `${sorted.length} total`;
+
+        const tbody = document.getElementById('accountsTableBody');
+        if (sorted.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No QR accounts added yet.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = sorted.map(acc => {
+            let tc = 0, td = 0;
+            state.transactions.forEach(tx => {
+                if (tx.qr_account_id === acc.id) {
+                    if (tx.type === 'credit') tc += tx.amount;
+                    else td += tx.amount;
+                }
+            });
+            const liveBalance = acc.opening_balance + tc - td;
+            const qrHtml = acc.qr_image
+                ? `<img src="${esc(acc.qr_image)}" alt="QR" class="qr-thumb btn-view-qr" title="Click to preview QR" data-acc-id="${acc.id}">`
+                : `<span class="badge bg-light text-muted border p-2"><i class="bi bi-qr-code"></i></span>`;
+
+            return `
+                <tr class="${acc.is_active ? '' : 'table-light text-muted'}">
+                    <td>${qrHtml}</td>
+                    <td>
+                        <div class="fw-semibold">${esc(acc.person_name)}</div>
+                        <div class="small text-muted">
+                            ${esc(acc.qr_label || 'No label')}
+                            ${acc.phone ? ' &middot; ' + esc(acc.phone) : ''}
+                        </div>
+                    </td>
+                    <td class="text-end tabular-nums small">${formatINR(acc.opening_balance)}</td>
+                    <td class="text-end tabular-nums fw-bold ${liveBalance < 0 ? 'text-debit' : 'text-dark'}">${formatINR(liveBalance)}</td>
+                    <td>
+                        ${acc.is_active
+                            ? '<span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>'
+                            : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Inactive</span>'}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-outline-primary btn-sm btn-edit-account" data-id="${acc.id}" title="Edit Account">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm ${acc.is_active ? 'btn-outline-warning' : 'btn-outline-success'} btn-toggle-account" data-id="${acc.id}" title="${acc.is_active ? 'Deactivate' : 'Activate'}">
+                            <i class="bi ${acc.is_active ? 'bi-pause-circle' : 'bi-play-circle'}"></i>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    // ------------------------------------------------------------------
+    // Event Binding
+    // ------------------------------------------------------------------
+    function bindEvents() {
+        // Initialize Bootstrap Modals
+        modals.quickTx = new bootstrap.Modal(document.getElementById('quickTxModal'));
+        modals.editTx = new bootstrap.Modal(document.getElementById('editTxModal'));
+        modals.editAccount = new bootstrap.Modal(document.getElementById('editAccountModal'));
+        modals.qrPreview = new bootstrap.Modal(document.getElementById('qrPreviewModal'));
+        modals.changePassword = new bootstrap.Modal(document.getElementById('changePasswordModal'));
+        modals.cloudSync = new bootstrap.Modal(document.getElementById('cloudSyncModal'));
+
+        // Login form
+        document.getElementById('loginForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const u = document.getElementById('login_username').value.trim();
+            const p = document.getElementById('login_password').value;
+            const stored = getStoredUser();
+            const alertEl = document.getElementById('loginAlert');
+            if (u === stored.username && p === stored.password) {
+                localStorage.setItem(KEYS.SESSION, '1');
+                alertEl.classList.add('d-none');
+                document.getElementById('login_password').value = '';
+                showAuthOrApp();
+                showFlash('success', `Welcome back, ${stored.full_name}!`);
+            } else {
+                alertEl.textContent = 'Invalid username or password.';
+                alertEl.classList.remove('d-none');
+            }
+        });
+
+        // Logout
+        document.getElementById('btnLogout').addEventListener('click', function () {
+            localStorage.removeItem(KEYS.SESSION);
+            showAuthOrApp();
+        });
+
+        // Change Password
+        document.getElementById('changePasswordForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const curr = document.getElementById('current_password').value;
+            const next = document.getElementById('new_password').value;
+            const conf = document.getElementById('confirm_password').value;
+            const stored = getStoredUser();
+            if (curr !== stored.password) {
+                showFlash('error', 'Current password is incorrect.');
+                return;
+            }
+            if (next.length < 6) {
+                showFlash('error', 'New password must be at least 6 characters.');
+                return;
+            }
+            if (next !== conf) {
+                showFlash('error', 'New password and confirmation do not match.');
+                return;
+            }
+            stored.password = next;
+            localStorage.setItem(KEYS.AUTH_USER, JSON.stringify(stored));
+            this.reset();
+            modals.changePassword.hide();
+            showFlash('success', 'Password updated successfully.');
+        });
+
+        // Navigation clicks
+        document.querySelectorAll('[data-nav]').forEach(el => {
+            el.addEventListener('click', function (e) {
+                e.preventDefault();
+                switchView(this.dataset.nav);
+            });
+        });
+
+        // Dashboard date controls
+        document.getElementById('dashPrevDate').addEventListener('click', () => {
+            state.selectedDate = addDays(state.selectedDate, -1);
+            renderDashboard();
+        });
+        document.getElementById('dashTodayDate').addEventListener('click', () => {
+            state.selectedDate = getTodayStr();
+            renderDashboard();
+        });
+        document.getElementById('dashNextDate').addEventListener('click', () => {
+            state.selectedDate = addDays(state.selectedDate, 1);
+            renderDashboard();
+        });
+        document.getElementById('dashDateInput').addEventListener('change', function () {
+            if (this.value) {
+                state.selectedDate = this.value;
+                renderDashboard();
+            }
+        });
+        document.getElementById('btnViewInLedger').addEventListener('click', () => {
+            state.filters = { account_id: '', type: '', start_date: state.selectedDate, end_date: state.selectedDate, search: '' };
+            switchView('transactions');
+        });
+        document.getElementById('btnOpenAddTx').addEventListener('click', () => {
+            document.getElementById('addTxForm').reset();
+            document.getElementById('add_date').value = state.selectedDate;
+            document.getElementById('add_type_credit').checked = true;
+            modals.quickTx.show();
+        });
+
+        // Ledger filters
+        ['filterAccount', 'filterType', 'filterStartDate', 'filterEndDate', 'filterSearch'].forEach(id => {
+            const ev = id === 'filterSearch' ? 'input' : 'change';
+            document.getElementById(id).addEventListener(ev, () => {
+                state.filters.account_id = document.getElementById('filterAccount').value;
+                state.filters.type = document.getElementById('filterType').value;
+                state.filters.start_date = document.getElementById('filterStartDate').value;
+                state.filters.end_date = document.getElementById('filterEndDate').value;
+                state.filters.search = document.getElementById('filterSearch').value.trim();
+                renderTransactions();
+            });
+        });
+        document.getElementById('btnResetFilters').addEventListener('click', () => {
+            state.filters = { account_id: '', type: '', start_date: '', end_date: '', search: '' };
+            renderTransactions();
+        });
+        document.getElementById('btnExportCsv').addEventListener('click', exportFilteredCsv);
+        document.getElementById('btnExportLedgerExcel').addEventListener('click', exportToExcel);
+        document.getElementById('btnLedgerNewEntry').addEventListener('click', () => {
+            document.getElementById('addTxForm').reset();
+            document.getElementById('add_date').value = getTodayStr();
+            document.getElementById('add_type_credit').checked = true;
+            modals.quickTx.show();
+        });
+
+        // Monthly Report controls
+        document.getElementById('monthPrev').addEventListener('click', () => {
+            state.selectedMonth = addMonths(state.selectedMonth, -1);
+            renderMonthlyReport();
+        });
+        document.getElementById('monthCurr').addEventListener('click', () => {
+            state.selectedMonth = getTodayStr().slice(0, 7);
+            renderMonthlyReport();
+        });
+        document.getElementById('monthNext').addEventListener('click', () => {
+            state.selectedMonth = addMonths(state.selectedMonth, 1);
+            renderMonthlyReport();
+        });
+        document.getElementById('monthInput').addEventListener('change', function () {
+            if (this.value) {
+                state.selectedMonth = this.value;
+                renderMonthlyReport();
+            }
+        });
+        document.getElementById('btnViewMonthEntries').addEventListener('click', () => {
+            state.filters = {
+                account_id: '',
+                type: '',
+                start_date: `${state.selectedMonth}-01`,
+                end_date: getMonthEnd(state.selectedMonth),
+                search: ''
+            };
+            switchView('transactions');
+        });
+
+        // Add Transaction Form
+        document.getElementById('addTxForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const accountId = Number(document.getElementById('add_qr_account_id').value);
+            const type = document.querySelector('input[name="add_type"]:checked').value;
+            const amount = Number(document.getElementById('add_amount').value);
+            const txDate = document.getElementById('add_date').value;
+            const cardTag = document.getElementById('add_card_tag').value.trim();
+            const remarks = document.getElementById('add_remarks').value.trim();
+
+            if (!accountId || !(amount > 0) || !txDate) {
+                showFlash('error', 'Please fill all required fields with valid values.');
+                return;
+            }
+            const acc = state.accounts.find(a => a.id === accountId);
+            const tx = normalizeTx({
+                id: nextId(state.transactions),
+                qr_account_id: accountId,
+                type,
+                amount,
+                transaction_date: txDate,
+                card_tag: cardTag,
+                remarks
+            });
+            state.transactions.push(tx);
+            persistAndSync();
+            modals.quickTx.hide();
+            renderCurrentView();
+            showFlash('success', `${type.toUpperCase()} of ${formatINR(amount)} recorded for ${acc ? acc.person_name : 'Account'}.`);
+        });
+
+        // Edit Transaction Form
+        document.getElementById('editTxForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const id = Number(document.getElementById('edit_tx_id').value);
+            const idx = state.transactions.findIndex(t => t.id === id);
+            if (idx === -1) return;
+
+            state.transactions[idx] = normalizeTx({
+                id,
+                qr_account_id: Number(document.getElementById('edit_qr_account_id').value),
+                type: document.querySelector('input[name="edit_type"]:checked').value,
+                amount: Number(document.getElementById('edit_amount').value),
+                transaction_date: document.getElementById('edit_date').value,
+                card_tag: document.getElementById('edit_card_tag').value.trim(),
+                remarks: document.getElementById('edit_remarks').value.trim()
+            });
+            persistAndSync();
+            modals.editTx.hide();
+            renderCurrentView();
+            showFlash('success', `Transaction #${id} updated successfully.`);
+        });
+
+        // Add Account Form
+        document.getElementById('addAccountForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const personName = document.getElementById('acc_person_name').value.trim();
+            if (!personName) return;
+            const qrFile = document.getElementById('acc_qr_image').files[0];
+            let qrData = '';
+            try {
+                if (qrFile) qrData = await compressImageFile(qrFile);
+            } catch (err) {
+                showFlash('error', err.message);
+                return;
+            }
+
+            const newAcc = normalizeAccount({
+                id: nextId(state.accounts),
+                person_name: personName,
+                qr_label: document.getElementById('acc_qr_label').value.trim(),
+                phone: document.getElementById('acc_phone').value.trim(),
+                opening_balance: Number(document.getElementById('acc_opening_balance').value || 0),
+                qr_image: qrData,
+                is_active: 1
+            });
+            state.accounts.push(newAcc);
+            persistAndSync();
+            this.reset();
+            document.getElementById('acc_opening_balance').value = '0.00';
+            renderCurrentView();
+            showFlash('success', `QR Account "${personName}" added successfully.`);
+        });
+
+        // Edit Account Form
+        document.getElementById('editAccountForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const id = Number(document.getElementById('edit_acc_id').value);
+            const idx = state.accounts.findIndex(a => a.id === id);
+            if (idx === -1) return;
+
+            const existing = state.accounts[idx];
+            let finalQr = existing.qr_image || '';
+            const qrFile = document.getElementById('edit_qr_image').files[0];
+            const removeQr = document.getElementById('remove_qr_image').checked;
+
+            try {
+                if (qrFile) {
+                    finalQr = await compressImageFile(qrFile);
+                } else if (removeQr) {
+                    finalQr = '';
+                }
+            } catch (err) {
+                showFlash('error', err.message);
+                return;
+            }
+
+            state.accounts[idx] = normalizeAccount({
+                ...existing,
+                person_name: document.getElementById('edit_person_name').value.trim(),
+                qr_label: document.getElementById('edit_qr_label').value.trim(),
+                phone: document.getElementById('edit_phone').value.trim(),
+                opening_balance: Number(document.getElementById('edit_opening_balance').value || 0),
+                qr_image: finalQr
+            });
+            persistAndSync();
+            modals.editAccount.hide();
+            renderCurrentView();
+            showFlash('success', `QR Account "${state.accounts[idx].person_name}" updated.`);
+        });
+
+        // Delegated click handlers for dynamic buttons
+        document.addEventListener('click', function (e) {
+            // Quick + Credit / - Debit
+            const quickBtn = e.target.closest('.btn-quick-tx');
+            if (quickBtn) {
+                document.getElementById('addTxForm').reset();
+                document.getElementById('add_qr_account_id').value = quickBtn.dataset.accountId;
+                document.getElementById('add_date').value = state.selectedDate;
+                if (quickBtn.dataset.type === 'debit') {
+                    document.getElementById('add_type_debit').checked = true;
+                } else {
+                    document.getElementById('add_type_credit').checked = true;
+                }
+                modals.quickTx.show();
+                setTimeout(() => document.getElementById('add_amount').focus(), 250);
+                return;
+            }
+
+            // Edit Transaction
+            const editTxBtn = e.target.closest('.btn-edit-tx');
+            if (editTxBtn) {
+                const tx = state.transactions.find(t => t.id === Number(editTxBtn.dataset.id));
+                if (!tx) return;
+                document.getElementById('edit_tx_id').value = tx.id;
+                document.getElementById('edit_qr_account_id').value = tx.qr_account_id;
+                if (tx.type === 'debit') document.getElementById('edit_type_debit').checked = true;
+                else document.getElementById('edit_type_credit').checked = true;
+                document.getElementById('edit_amount').value = tx.amount.toFixed(2);
+                document.getElementById('edit_date').value = tx.transaction_date;
+                document.getElementById('edit_card_tag').value = tx.card_tag;
+                document.getElementById('edit_remarks').value = tx.remarks;
+                modals.editTx.show();
+                return;
+            }
+
+            // Delete Transaction
+            const delTxBtn = e.target.closest('.btn-delete-tx');
+            if (delTxBtn) {
+                const id = Number(delTxBtn.dataset.id);
+                if (!confirm('Delete this transaction permanently?')) return;
+                state.transactions = state.transactions.filter(t => t.id !== id);
+                persistAndSync();
+                renderCurrentView();
+                showFlash('success', `Transaction #${id} deleted.`);
+                return;
+            }
+
+            // Edit Account
+            const editAccBtn = e.target.closest('.btn-edit-account');
+            if (editAccBtn) {
+                const acc = state.accounts.find(a => a.id === Number(editAccBtn.dataset.id));
+                if (!acc) return;
+                document.getElementById('edit_acc_id').value = acc.id;
+                document.getElementById('edit_person_name').value = acc.person_name;
+                document.getElementById('edit_qr_label').value = acc.qr_label;
+                document.getElementById('edit_phone').value = acc.phone;
+                document.getElementById('edit_opening_balance').value = acc.opening_balance.toFixed(2);
+                document.getElementById('edit_qr_image').value = '';
+                document.getElementById('remove_qr_image').checked = false;
+                document.getElementById('removeQrWrapper').style.display = acc.qr_image ? 'block' : 'none';
+                modals.editAccount.show();
+                return;
+            }
+
+            // Toggle Account Active/Inactive
+            const toggleBtn = e.target.closest('.btn-toggle-account');
+            if (toggleBtn) {
+                const acc = state.accounts.find(a => a.id === Number(toggleBtn.dataset.id));
+                if (!acc) return;
+                acc.is_active = acc.is_active ? 0 : 1;
+                persistAndSync();
+                renderCurrentView();
+                showFlash('success', `Account "${acc.person_name}" ${acc.is_active ? 'activated' : 'deactivated'}.`);
+                return;
+            }
+
+            // QR Preview
+            const qrBtn = e.target.closest('.btn-view-qr');
+            if (qrBtn) {
+                const acc = state.accounts.find(a => a.id === Number(qrBtn.dataset.accId));
+                if (!acc || !acc.qr_image) return;
+                document.getElementById('qrPreviewModalLabel').textContent = acc.person_name;
+                document.getElementById('qrPreviewSubtitle').textContent = acc.qr_label || '';
+                document.getElementById('qrPreviewImg').src = acc.qr_image;
+                modals.qrPreview.show();
+            }
+        });
+
+        // Excel Export & Import
+        document.getElementById('btnExportExcel').addEventListener('click', exportToExcel);
+        document.getElementById('btnImportExcelTrigger').addEventListener('click', () => {
+            document.getElementById('excelFileInput').value = '';
+            document.getElementById('excelFileInput').click();
+        });
+        document.getElementById('excelFileInput').addEventListener('change', function () {
+            if (this.files && this.files[0]) {
+                importFromExcel(this.files[0]);
+            }
+        });
+
+        // Cloud Sync Modal
+        document.getElementById('cloudSyncModal').addEventListener('show.bs.modal', () => {
+            document.getElementById('sync_url').value = getSyncUrl();
+        });
+        document.getElementById('cloudSyncForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const url = document.getElementById('sync_url').value.trim();
+            if (!url) {
+                localStorage.removeItem(KEYS.SYNC_URL);
+                updateSyncBadge();
+                modals.cloudSync.hide();
+                showFlash('success', 'Switched to Local + Excel (.xlsx) mode.');
+                return;
+            }
+            localStorage.setItem(KEYS.SYNC_URL, url);
+            updateSyncBadge();
+            modals.cloudSync.hide();
+            await pushToGoogleSheets();
+            await pullFromGoogleSheets(false);
+        });
+        document.getElementById('btnDisconnectSync').addEventListener('click', () => {
+            localStorage.removeItem(KEYS.SYNC_URL);
+            document.getElementById('sync_url').value = '';
+            updateSyncBadge();
+            modals.cloudSync.hide();
+            showFlash('success', 'Disconnected from Google Sheets. Using Local + Excel mode.');
+        });
+        document.getElementById('btnSyncNow').addEventListener('click', () => {
+            pullFromGoogleSheets(false);
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Boot
+    // ------------------------------------------------------------------
+    document.addEventListener('DOMContentLoaded', function () {
+        loadLocalData();
+        bindEvents();
+        showAuthOrApp();
+    });
+})();
