@@ -836,7 +836,9 @@
 
         let sumCredit = 0;
         let sumDebit = 0;
+        const excludeInternalTransfers = !state.filters.account_id && state.filters.card_tag !== 'Transfer';
         list.forEach(tx => {
+            if (excludeInternalTransfers && tx.card_tag === 'Transfer') return;
             if (tx.type === 'credit') sumCredit += tx.amount;
             else sumDebit += tx.amount;
         });
@@ -937,7 +939,16 @@
         const sortedAccounts = [...state.accounts].sort((a, b) => (b.is_active - a.is_active) || (a.id - b.id));
 
         let totalOpening = 0, totalCredit = 0, totalDebit = 0, totalNet = 0, totalClosing = 0;
+        let externalMonthCredit = 0, externalMonthDebit = 0;
         const computedRows = [];
+
+        state.transactions.forEach(tx => {
+            if (tx.card_tag === 'Transfer') return;
+            if (tx.transaction_date >= monthStart && tx.transaction_date <= monthEnd) {
+                if (tx.type === 'credit') externalMonthCredit += tx.amount;
+                else externalMonthDebit += tx.amount;
+            }
+        });
 
         sortedAccounts.forEach(acc => {
             let prevCredit = 0, prevDebit = 0, mCredit = 0, mDebit = 0;
@@ -989,9 +1000,9 @@
                 </tr>
             `).join('');
 
-        document.getElementById('mKpiCredit').textContent = formatINR(totalCredit);
-        document.getElementById('mKpiDebit').textContent = formatINR(totalDebit);
-        document.getElementById('mKpiNet').textContent = formatINR(totalNet, true);
+        document.getElementById('mKpiCredit').textContent = formatINR(externalMonthCredit);
+        document.getElementById('mKpiDebit').textContent = formatINR(externalMonthDebit);
+        document.getElementById('mKpiNet').textContent = formatINR(externalMonthCredit - externalMonthDebit, true);
         document.getElementById('monthlyTableBody').innerHTML = rowsHtml;
 
         document.getElementById('monthlyTableFoot').innerHTML = computedRows.length === 0 ? '' : `
