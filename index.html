@@ -120,6 +120,78 @@
         }
         .sync-dot.local { background-color: #f59e0b; }
         .sync-dot.cloud { background-color: #10b981; }
+
+        /* Mobile-First Enhancements */
+        .mobile-bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 1030;
+            background: #ffffff;
+            border-top: 1px solid #e2e8f0;
+            box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.08);
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+        .mobile-bottom-nav .m-nav-btn {
+            flex: 1;
+            border: 0;
+            background: transparent;
+            color: #64748b;
+            padding: 8px 4px 6px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+        }
+        .mobile-bottom-nav .m-nav-btn i {
+            font-size: 1.25rem;
+            line-height: 1;
+        }
+        .mobile-bottom-nav .m-nav-btn.active {
+            color: #2563eb;
+        }
+        .fab-add-tx {
+            position: fixed;
+            right: 16px;
+            bottom: 74px;
+            z-index: 1031;
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            box-shadow: 0 6px 20px rgba(37, 99, 235, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+        @media (max-width: 991.98px) {
+            main.container-fluid {
+                padding-bottom: 92px !important;
+                padding-top: 1rem !important;
+            }
+            .brand-logo {
+                height: 30px;
+            }
+            .navbar-brand {
+                font-size: 1rem;
+            }
+            .kpi-card .card-body {
+                padding: 0.75rem 0.85rem;
+            }
+            .kpi-card .kpi-val {
+                font-size: 1.15rem !important;
+            }
+            .kpi-card .kpi-icon {
+                font-size: 1.25rem !important;
+            }
+            .btn-quick-tx {
+                min-height: 40px;
+                font-weight: 600;
+            }
+        }
     </style>
 </head>
 <body>
@@ -201,14 +273,25 @@
                             <i class="bi bi-file-earmark-excel me-1"></i>Excel / Sync
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                            <li class="dropdown-header small text-uppercase">Monthly Excel (.xlsx)</li>
+                            <li>
+                                <button type="button" class="dropdown-item" id="btnExportThisMonthExcel">
+                                    <i class="bi bi-calendar-check me-2 text-success"></i>Export This Month (.xlsx)
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button" class="dropdown-item" id="btnExportLastMonthExcel">
+                                    <i class="bi bi-calendar-minus me-2 text-success"></i>Export Last Month (.xlsx)
+                                </button>
+                            </li>
                             <li>
                                 <button type="button" class="dropdown-item" id="btnExportExcel">
-                                    <i class="bi bi-download me-2 text-success"></i>Export Excel (.xlsx)
+                                    <i class="bi bi-file-earmark-spreadsheet me-2 text-success"></i>Export All Months (.xlsx)
                                 </button>
                             </li>
                             <li>
                                 <button type="button" class="dropdown-item" id="btnImportExcelTrigger">
-                                    <i class="bi bi-upload me-2 text-primary"></i>Import Excel (.xlsx)
+                                    <i class="bi bi-upload me-2 text-primary"></i>Open / Import Month Excel (.xlsx)
                                 </button>
                             </li>
                             <li><hr class="dropdown-divider"></li>
@@ -286,60 +369,60 @@
             </div>
 
             <!-- 4 Global Daily KPI Cards -->
-            <div class="row g-3 mb-4">
-                <div class="col-12 col-sm-6 col-xl-3">
+            <div class="row g-2 g-md-3 mb-4">
+                <div class="col-6 col-xl-3">
                     <div class="card kpi-card kpi-credit h-100">
                         <div class="card-body">
                             <div class="d-flex justify-content-between align-items-start">
                                 <div>
-                                    <div class="small text-white-50 text-uppercase fw-semibold">Selected Date Credit</div>
-                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="kpiDayCredit">₹0.00</div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold" style="font-size: 0.7rem;">Day Credit</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1 kpi-val" id="kpiDayCredit">₹0.00</div>
                                 </div>
-                                <i class="bi bi-arrow-down-left-circle fs-3 opacity-75"></i>
+                                <i class="bi bi-arrow-down-left-circle fs-3 opacity-75 kpi-icon"></i>
                             </div>
-                            <div class="small text-white-50 mt-2">Loaded / received on <span class="dash-date-short"></span></div>
+                            <div class="small text-white-50 mt-2 d-none d-sm-block">Loaded / received on <span class="dash-date-short"></span></div>
                         </div>
                     </div>
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <div class="card kpi-card kpi-debit h-100">
                         <div class="card-body">
                             <div class="d-flex justify-content-between align-items-start">
                                 <div>
-                                    <div class="small text-white-50 text-uppercase fw-semibold">Selected Date Debit</div>
-                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="kpiDayDebit">₹0.00</div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold" style="font-size: 0.7rem;">Day Debit</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1 kpi-val" id="kpiDayDebit">₹0.00</div>
                                 </div>
-                                <i class="bi bi-arrow-up-right-circle fs-3 opacity-75"></i>
+                                <i class="bi bi-arrow-up-right-circle fs-3 opacity-75 kpi-icon"></i>
                             </div>
-                            <div class="small text-white-50 mt-2">Paid out on <span class="dash-date-short"></span></div>
+                            <div class="small text-white-50 mt-2 d-none d-sm-block">Paid out on <span class="dash-date-short"></span></div>
                         </div>
                     </div>
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <div class="card kpi-card kpi-net h-100">
                         <div class="card-body">
                             <div class="d-flex justify-content-between align-items-start">
                                 <div>
-                                    <div class="small text-white-50 text-uppercase fw-semibold">Selected Date Net Flow</div>
-                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="kpiDayNet">₹0.00</div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold" style="font-size: 0.7rem;">Day Net Flow</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1 kpi-val" id="kpiDayNet">₹0.00</div>
                                 </div>
-                                <i class="bi bi-activity fs-3 opacity-75"></i>
+                                <i class="bi bi-activity fs-3 opacity-75 kpi-icon"></i>
                             </div>
-                            <div class="small text-white-50 mt-2">Day Credit &minus; Day Debit</div>
+                            <div class="small text-white-50 mt-2 d-none d-sm-block">Day Credit &minus; Day Debit</div>
                         </div>
                     </div>
                 </div>
-                <div class="col-12 col-sm-6 col-xl-3">
+                <div class="col-6 col-xl-3">
                     <div class="card kpi-card kpi-holding h-100">
                         <div class="card-body">
                             <div class="d-flex justify-content-between align-items-start">
                                 <div>
-                                    <div class="small text-white-50 text-uppercase fw-semibold">Total Available Holding</div>
-                                    <div class="fs-3 fw-bold tabular-nums mt-1" id="kpiTotalHolding">₹0.00</div>
+                                    <div class="small text-white-50 text-uppercase fw-semibold" style="font-size: 0.7rem;">Total Holding</div>
+                                    <div class="fs-3 fw-bold tabular-nums mt-1 kpi-val" id="kpiTotalHolding">₹0.00</div>
                                 </div>
-                                <i class="bi bi-wallet2 fs-3 opacity-75"></i>
+                                <i class="bi bi-wallet2 fs-3 opacity-75 kpi-icon"></i>
                             </div>
-                            <div class="small text-white-50 mt-2">Across <span id="kpiActiveCount">0</span> active QR accounts</div>
+                            <div class="small text-white-50 mt-2 d-none d-sm-block">Across <span id="kpiActiveCount">0</span> active QR accounts</div>
                         </div>
                     </div>
                 </div>
@@ -506,9 +589,14 @@
                             </div>
                             <input type="month" id="monthInput" class="form-control form-control-sm" style="width: auto;" aria-label="Select Month">
                         </div>
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="btnViewMonthEntries">
-                            <i class="bi bi-journal-text me-1"></i>View <span id="monthBtnLabel"></span> Entries
-                        </button>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-success btn-sm fw-semibold" id="btnExportSelectedMonthExcel">
+                                <i class="bi bi-file-earmark-excel me-1"></i>Download <span class="month-short-label"></span> Excel
+                            </button>
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="btnViewMonthEntries">
+                                <i class="bi bi-journal-text me-1"></i>View <span id="monthBtnLabel"></span> Entries
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -646,6 +734,31 @@
             </div>
         </section>
     </main>
+
+    <!-- Mobile Floating Add Button -->
+    <button type="button" class="btn btn-primary fab-add-tx d-lg-none" id="fabAddTx" title="Add Transaction">
+        <i class="bi bi-plus-lg"></i>
+    </button>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav class="mobile-bottom-nav d-flex d-lg-none" aria-label="Mobile Navigation">
+        <button type="button" class="m-nav-btn active" data-nav="dashboard">
+            <i class="bi bi-speedometer2"></i>
+            <span>Home</span>
+        </button>
+        <button type="button" class="m-nav-btn" data-nav="transactions">
+            <i class="bi bi-journal-text"></i>
+            <span>Ledger</span>
+        </button>
+        <button type="button" class="m-nav-btn" data-nav="monthly">
+            <i class="bi bi-calendar3"></i>
+            <span>Monthly</span>
+        </button>
+        <button type="button" class="m-nav-btn" data-nav="accounts">
+            <i class="bi bi-people"></i>
+            <span>QRs</span>
+        </button>
+    </nav>
 </div>
 
 <!-- ==================== MODALS ==================== -->

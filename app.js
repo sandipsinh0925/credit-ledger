@@ -302,22 +302,88 @@
     }
 
     // ------------------------------------------------------------------
-    // Excel (.xlsx) Export & Import (SheetJS)
+    // Excel (.xlsx) Export & Import (SheetJS) — Monthly & All-Months
     // ------------------------------------------------------------------
+    const MONTH_SHEET_RE = /^\d{4}-\d{2}$/;
+
+    function buildMonthSummaryRows(monthStr) {
+        const monthStart = `${monthStr}-01`;
+        const monthEnd = getMonthEnd(monthStr);
+        return state.accounts.map(acc => {
+            let prevC = 0, prevD = 0, mC = 0, mD = 0;
+            state.transactions.forEach(tx => {
+                if (tx.qr_account_id !== acc.id) return;
+                if (tx.transaction_date < monthStart) {
+                    if (tx.type === 'credit') prevC += tx.amount;
+                    else prevD += tx.amount;
+                } else if (tx.transaction_date >= monthStart && tx.transaction_date <= monthEnd) {
+                    if (tx.type === 'credit') mC += tx.amount;
+                    else mD += tx.amount;
+                }
+            });
+            const opening = Number((acc.opening_balance + prevC - prevD).toFixed(2));
+            const net = Number((mC - mD).toFixed(2));
+            const closing = Number((opening + net).toFixed(2));
+            return {
+                person_name: acc.person_name,
+                qr_label: acc.qr_label,
+                opening_balance: opening,
+                monthly_credit: Number(mC.toFixed(2)),
+                monthly_debit: Number(mD.toFixed(2)),
+                monthly_net: net,
+                closing_balance: closing
+            };
+        });
+    }
+
+    function exportMonthExcel(monthStr) {
+        if (typeof XLSX === 'undefined') {
+            showFlash('error', 'Excel library failed to load. Check your internet connection.');
+            return;
+        }
+        const monthStart = `${monthStr}-01`;
+        const monthEnd = getMonthEnd(monthStr);
+        const monthTxs = state.transactions
+            .filter(tx => tx.transaction_date >= monthStart && tx.transaction_date <= monthEnd)
+            .sort((a, b) => a.transaction_date.localeCompare(b.transaction_date) || (a.id - b.id));
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(monthTxs), monthStr);
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(buildMonthSummaryRows(monthStr)), 'summary');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.accounts), 'qr_accounts');
+
+        XLSX.writeFile(wb, `KK_Enterprise_Ledger_${monthStr}.xlsx`);
+        showFlash('success', `Exported ${formatMonthNice(monthStr)} Excel (${monthTxs.length} entries).`);
+    }
+
     function exportToExcel() {
         if (typeof XLSX === 'undefined') {
             showFlash('error', 'Excel library failed to load. Check your internet connection.');
             return;
         }
         const wb = XLSX.utils.book_new();
-        const accSheet = XLSX.utils.json_to_sheet(state.accounts);
-        const txSheet = XLSX.utils.json_to_sheet(state.transactions);
-        XLSX.utils.book_append_sheet(wb, accSheet, 'qr_accounts');
-        XLSX.utils.book_append_sheet(wb, txSheet, 'transactions');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.accounts), 'qr_accounts');
 
-        const ts = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
-        XLSX.writeFile(wb, `kk_enterprise_ledger_${ts}.xlsx`);
-        showFlash('success', 'Excel file (.xlsx) exported successfully.');
+        // Group transactions into one sheet per month (YYYY-MM)
+        const byMonth = {};
+        state.transactions.forEach(tx => {
+            const ym = String(tx.transaction_date || '').slice(0, 7);
+            const key = MONTH_SHEET_RE.test(ym) ? ym : getTodayStr().slice(0, 7);
+            if (!byMonth[key]) byMonth[key] = [];
+            byMonth[key].push(tx);
+        });
+        const months = Object.keys(byMonth).sort();
+        if (months.length === 0) {
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([]), getTodayStr().slice(0, 7));
+        } else {
+            months.forEach(ym => {
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(byMonth[ym]), ym);
+            });
+        }
+
+        const ts = new Date().toISOString().slice(0, 10);
+        XLSX.writeFile(wb, `KK_Enterprise_All_Months_${ts}.xlsx`);
+        showFlash('success', `Exported All-Months Excel (${months.length || 1} monthly sheet(s)).`);
     }
 
     function importFromExcel(file) {
@@ -329,22 +395,52 @@
                 const wb = XLSX.read(data, { type: 'array' });
 
                 const accSheet = wb.Sheets['qr_accounts'];
-                const txSheet = wb.Sheets['transactions'];
+                const monthSheets = wb.SheetNames.filter(n => MONTH_SHEET_RE.test(n));
+                const legacyTxSheet = wb.Sheets['transactions'];
 
-                if (!accSheet && !txSheet) {
-                    throw new Error('Excel file must contain "qr_accounts" and/or "transactions" sheets.');
+                if (!accSheet && monthSheets.length === 0 && !legacyTxSheet) {
+                    throw new Error('Excel file must contain a monthly sheet (e.g. "2026-12"), "transactions", or "qr_accounts".');
                 }
+
                 if (accSheet) {
-                    const rows = XLSX.utils.sheet_to_json(accSheet);
-                    state.accounts = rows.map(normalizeAccount);
+                    const importedAccs = XLSX.utils.sheet_to_json(accSheet).map(normalizeAccount);
+                    if (importedAccs.length > 0) {
+                        const accMap = getAccountMap();
+                        importedAccs.forEach(a => { accMap[a.id] = a; });
+                        state.accounts = Object.values(accMap).sort((a, b) => a.id - b.id);
+                    }
                 }
-                if (txSheet) {
-                    const rows = XLSX.utils.sheet_to_json(txSheet);
-                    state.transactions = rows.map(normalizeTx);
+
+                let importedCount = 0;
+                let lastImportedMonth = '';
+
+                if (monthSheets.length > 0) {
+                    // Merge/replace only the imported month(s) so other months stay intact
+                    const importedMonthSet = new Set(monthSheets);
+                    const kept = state.transactions.filter(tx => !importedMonthSet.has(String(tx.transaction_date).slice(0, 7)));
+                    const added = [];
+                    monthSheets.sort().forEach(ym => {
+                        lastImportedMonth = ym;
+                        const rows = XLSX.utils.sheet_to_json(wb.Sheets[ym]).map(normalizeTx);
+                        rows.forEach(r => added.push(r));
+                    });
+                    state.transactions = [...kept, ...added];
+                    importedCount = added.length;
+                } else if (legacyTxSheet) {
+                    const rows = XLSX.utils.sheet_to_json(legacyTxSheet).map(normalizeTx);
+                    state.transactions = rows;
+                    importedCount = rows.length;
                 }
+
                 persistAndSync();
-                renderCurrentView();
-                showFlash('success', `Imported ${state.accounts.length} accounts and ${state.transactions.length} transactions from Excel.`);
+                if (lastImportedMonth) {
+                    state.selectedMonth = lastImportedMonth;
+                    switchView('monthly');
+                    showFlash('success', `Loaded ${formatMonthNice(lastImportedMonth)} Excel (${importedCount} entries). You can now view & manage it.`);
+                } else {
+                    renderCurrentView();
+                    showFlash('success', `Imported ${state.accounts.length} accounts and ${importedCount} transactions from Excel.`);
+                }
             } catch (err) {
                 showFlash('error', 'Import failed: ' + err.message);
             }
@@ -437,6 +533,12 @@
                     link.classList.add('active', 'fw-semibold');
                 } else {
                     link.classList.remove('active', 'fw-semibold');
+                }
+            } else if (link.classList.contains('m-nav-btn')) {
+                if (link.dataset.nav === viewName) {
+                    link.classList.add('active');
+                } else {
+                    link.classList.remove('active');
                 }
             }
         });
@@ -722,6 +824,7 @@
 
         document.getElementById('monthInput').value = m;
         document.getElementById('monthBtnLabel').textContent = formatMonthNice(m, true);
+        document.querySelectorAll('.month-short-label').forEach(el => { el.textContent = formatMonthNice(m, true); });
         document.querySelectorAll('.month-full-label').forEach(el => { el.textContent = formatMonthNice(m, false); });
 
         const currBtn = document.getElementById('monthCurr');
@@ -1214,6 +1317,15 @@
         });
 
         // Excel Export & Import
+        document.getElementById('btnExportThisMonthExcel').addEventListener('click', () => {
+            exportMonthExcel(getTodayStr().slice(0, 7));
+        });
+        document.getElementById('btnExportLastMonthExcel').addEventListener('click', () => {
+            exportMonthExcel(addMonths(getTodayStr().slice(0, 7), -1));
+        });
+        document.getElementById('btnExportSelectedMonthExcel').addEventListener('click', () => {
+            exportMonthExcel(state.selectedMonth);
+        });
         document.getElementById('btnExportExcel').addEventListener('click', exportToExcel);
         document.getElementById('btnImportExcelTrigger').addEventListener('click', () => {
             document.getElementById('excelFileInput').value = '';
@@ -1223,6 +1335,14 @@
             if (this.files && this.files[0]) {
                 importFromExcel(this.files[0]);
             }
+        });
+
+        // Mobile Floating Add Button
+        document.getElementById('fabAddTx').addEventListener('click', () => {
+            document.getElementById('addTxForm').reset();
+            document.getElementById('add_date').value = state.currentView === 'dashboard' ? state.selectedDate : getTodayStr();
+            document.getElementById('add_type_credit').checked = true;
+            modals.quickTx.show();
         });
 
         // Cloud Sync Modal
