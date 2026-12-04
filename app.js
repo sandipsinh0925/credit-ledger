@@ -1470,7 +1470,7 @@
             const idx = state.transactions.findIndex(t => t.id === id);
             if (idx === -1) return;
 
-            state.transactions[idx] = normalizeTx({
+            const updatedTx = normalizeTx({
                 id,
                 qr_account_id: Number(document.getElementById('edit_qr_account_id').value),
                 type: document.querySelector('input[name="edit_type"]:checked').value,
@@ -1479,10 +1479,13 @@
                 card_tag: getSelectedCardTag('edit'),
                 remarks: document.getElementById('edit_remarks').value.trim()
             });
+            state.transactions[idx] = updatedTx;
             persistAndSync();
             modals.editTx.hide();
             renderCurrentView();
-            showFlash('success', `Transaction #${id} updated successfully.`);
+            const acc = state.accounts.find(a => a.id === updatedTx.qr_account_id);
+            const accName = acc ? acc.person_name : `Account #${updatedTx.qr_account_id}`;
+            showFlash('success', `Transaction for ${accName} (${formatINR(updatedTx.amount)}) updated successfully.`);
         });
 
         // Add Account Form
@@ -1593,11 +1596,14 @@
             const delTxBtn = e.target.closest('.btn-delete-tx');
             if (delTxBtn) {
                 const id = Number(delTxBtn.dataset.id);
+                const tx = state.transactions.find(t => t.id === id);
                 if (!confirm('Delete this transaction permanently?')) return;
+                const acc = tx ? state.accounts.find(a => a.id === tx.qr_account_id) : null;
+                const accName = acc ? acc.person_name : 'Account';
                 state.transactions = state.transactions.filter(t => t.id !== id);
                 persistAndSync();
                 renderCurrentView();
-                showFlash('success', `Transaction #${id} deleted.`);
+                showFlash('success', `Transaction for ${accName}${tx ? ' (' + formatINR(tx.amount) + ')' : ''} deleted.`);
                 return;
             }
 
