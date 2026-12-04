@@ -47,19 +47,38 @@ function sheetToObjects(sheet) {
     if (row[0] === '' || row[0] === null) continue;
     var obj = {};
     for (var j = 0; j < headers.length; j++) {
+      var key = headers[j];
       var val = row[j];
-      if (val instanceof Date) {
+      if (val instanceof Date && key === 'transaction_date') {
         val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      } else if (val instanceof Date) {
+        // Guard against misformatted numeric cells (Excel epoch 1899-12-30)
+        val = Math.round((val.getTime() - new Date(Date.UTC(1899, 11, 30)).getTime()) / 86400000);
       }
-      obj[headers[j]] = val;
+      obj[key] = val;
     }
     rows.push(obj);
   }
   return rows;
 }
 
+var NUMBER_COLS = {
+  amount: '0.00',
+  opening_balance: '0.00',
+  total_credit: '0.00',
+  total_debit: '0.00',
+  closing_balance: '0.00',
+  monthly_credit: '0.00',
+  monthly_debit: '0.00',
+  monthly_net: '0.00',
+  id: '0',
+  qr_account_id: '0',
+  is_active: '0'
+};
+
 function writeObjectsToSheet(sheet, headers, items) {
-  sheet.clearContents();
+  // Clear BOTH values and old column formats (prevents Date formatting from corrupting numbers)
+  sheet.clear();
   var rows = [headers];
   for (var i = 0; i < items.length; i++) {
     var item = items[i];
@@ -71,8 +90,22 @@ function writeObjectsToSheet(sheet, headers, items) {
     }
     rows.push(row);
   }
-  sheet.getRange(1, 1, rows.length, headers.length).setValues(rows);
+  var range = sheet.getRange(1, 1, rows.length, headers.length);
+  range.setValues(rows);
   sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+
+  // Enforce clean column formats on data rows
+  if (rows.length > 1) {
+    for (var c = 0; c < headers.length; c++) {
+      var colKey = headers[c];
+      var colRange = sheet.getRange(2, c + 1, rows.length - 1, 1);
+      if (NUMBER_COLS[colKey]) {
+        colRange.setNumberFormat(NUMBER_COLS[colKey]);
+      } else if (colKey === 'transaction_date' || colKey === 'month' || colKey === 'phone') {
+        colRange.setNumberFormat('@');
+      }
+    }
+  }
 }
 
 function round2(n) {
