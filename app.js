@@ -259,6 +259,11 @@
     async function pushToGoogleSheets() {
         const url = getSyncUrl();
         if (!url) return;
+        const accMap = getAccountMap();
+        const enrichedTxs = state.transactions.map(tx => ({
+            ...tx,
+            person_name: (accMap[tx.qr_account_id] && accMap[tx.qr_account_id].person_name) || ''
+        }));
         try {
             await fetch(url, {
                 method: 'POST',
@@ -267,7 +272,7 @@
                 body: JSON.stringify({
                     action: 'sync_all',
                     accounts: state.accounts,
-                    transactions: state.transactions
+                    transactions: enrichedTxs
                 })
             });
         } catch (err) {
