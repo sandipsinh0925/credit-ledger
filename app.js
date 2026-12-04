@@ -1333,30 +1333,55 @@
             }
             const fromAcc = state.accounts.find(a => a.id === fromId);
             const toAcc = state.accounts.find(a => a.id === toId);
-            const fromName = fromAcc ? fromAcc.person_name : `Account #${fromId}`;
-            const toName = toAcc ? toAcc.person_name : `Account #${toId}`;
+            if (!fromAcc || !toAcc) {
+                showFlash('error', 'Selected account not found.');
+                return;
+            }
+            const fromName = fromAcc.person_name;
+            const toName = toAcc.person_name;
 
-            const id1 = nextId(state.transactions);
-            const debitTx = normalizeTx({
-                id: id1,
-                qr_account_id: fromId,
-                type: 'debit',
-                amount,
-                transaction_date: txDate,
-                card_tag: 'Transfer',
-                remarks: note ? `Transfer to ${toName} — ${note}` : `Transfer to ${toName}`
-            });
-            const creditTx = normalizeTx({
-                id: id1 + 1,
-                qr_account_id: toId,
-                type: 'credit',
-                amount,
-                transaction_date: txDate,
-                card_tag: 'Transfer',
-                remarks: note ? `Transfer from ${fromName} — ${note}` : `Transfer from ${fromName}`
-            });
+            // Check if From Account has a credit entry on this date >= amount
+            const fromCreditTx = state.transactions
+                .filter(t => t.qr_account_id === fromId && t.type === 'credit' && t.transaction_date === txDate && t.amount >= amount)
+                .sort((a, b) => b.id - a.id)[0];
 
-            state.transactions.push(debitTx, creditTx);
+            if (fromCreditTx) {
+                // Subtract from From Account's existing credit entry (no debit entry created!)
+                const remaining = Number((fromCreditTx.amount - amount).toFixed(2));
+                if (remaining <= 0) {
+                    state.transactions = state.transactions.filter(t => t.id !== fromCreditTx.id);
+                } else {
+                    fromCreditTx.amount = remaining;
+                }
+
+                // Add to To Account's existing credit entry on this date if one exists, else create 1 credit entry
+                const toCreditTx = state.transactions
+                    .filter(t => t.qr_account_id === toId && t.type === 'credit' && t.transaction_date === txDate)
+                    .sort((a, b) => b.id - a.id)[0];
+
+                if (toCreditTx) {
+                    toCreditTx.amount = Number((toCreditTx.amount + amount).toFixed(2));
+                    if (note) {
+                        toCreditTx.remarks = toCreditTx.remarks ? `${toCreditTx.remarks} | +${formatINR(amount)} from ${fromName} (${note})` : `Transfer from ${fromName} — ${note}`;
+                    }
+                } else {
+                    state.transactions.push(normalizeTx({
+                        id: nextId(state.transactions),
+                        qr_account_id: toId,
+                        type: 'credit',
+                        amount,
+                        transaction_date: txDate,
+                        card_tag: 'Transfer',
+                        remarks: note ? `Transfer from ${fromName} — ${note}` : `Transfer from ${fromName}`
+                    }));
+                }
+            } else {
+                // No single credit entry on this date to split -> move directly via account opening balances
+                // (keeps Day Credit, Day Debit, and Total Holding 100% accurate with zero extra entries)
+                fromAcc.opening_balance = Number((fromAcc.opening_balance - amount).toFixed(2));
+                toAcc.opening_balance = Number((toAcc.opening_balance + amount).toFixed(2));
+            }
+
             persistAndSync();
             modals.transfer.hide();
             renderCurrentView();
