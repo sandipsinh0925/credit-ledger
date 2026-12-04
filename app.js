@@ -632,7 +632,7 @@
         });
 
         state.transactions.forEach(tx => {
-            if (tx.transaction_date === d) {
+            if (tx.transaction_date === d && tx.card_tag !== 'Transfer') {
                 if (tx.type === 'credit') globalDayCredit += tx.amount;
                 else globalDayDebit += tx.amount;
             }
