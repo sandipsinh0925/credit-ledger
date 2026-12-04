@@ -1,19 +1,30 @@
 /**
  * K K Enterprise — Credit Card & QR Ledger
- * Free Google Sheets Backend (Monthly Tabs: YYYY-MM)
+ * Free Google Sheets Backend (Monthly Tabs: YYYY-MM + Person Names + Balances)
  *
- * Every month's transactions are automatically saved in its own tab
- * (e.g., "2026-12", "2026-11", "2026-10") along with "qr_accounts".
+ * Tabs maintained automatically:
+ * - qr_accounts     : All people with opening_balance, total_credit, total_debit, closing_balance
+ * - YYYY-MM         : One tab per month (e.g. "2026-12") with person_name included
+ * - monthly_summary : Person-wise Opening, Credit, Debit, Net, Closing for each month
  *
- * HOW TO SETUP / UPDATE:
+ * HOW TO UPDATE:
  * 1. Open your Google Sheet -> Extensions -> Apps Script.
- * 2. Paste this entire file and Save.
+ * 2. Paste this entire file and Save (Ctrl+S).
  * 3. Click Deploy -> Manage deployments -> Edit (pencil) -> New version -> Deploy.
- *    (Or Deploy -> New deployment -> Web app -> Execute as: Me, Who has access: Anyone).
  */
 
-var ACC_HEADERS = ['id', 'person_name', 'qr_label', 'phone', 'qr_image', 'opening_balance', 'is_active'];
-var TX_HEADERS  = ['id', 'qr_account_id', 'type', 'amount', 'transaction_date', 'card_tag', 'remarks'];
+var ACC_HEADERS = [
+  'id', 'person_name', 'qr_label', 'phone', 'qr_image',
+  'opening_balance', 'total_credit', 'total_debit', 'closing_balance', 'is_active'
+];
+var TX_HEADERS = [
+  'id', 'qr_account_id', 'person_name', 'type', 'amount',
+  'transaction_date', 'card_tag', 'remarks'
+];
+var SUMMARY_HEADERS = [
+  'month', 'qr_account_id', 'person_name', 'qr_label',
+  'opening_balance', 'monthly_credit', 'monthly_debit', 'monthly_net', 'closing_balance'
+];
 var MONTH_REGEX = /^\d{4}-\d{2}$/;
 
 function getOrCreateSheet(ss, name, headers) {
@@ -64,6 +75,10 @@ function writeObjectsToSheet(sheet, headers, items) {
   sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
 }
 
+function round2(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
 function doGet(e) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -72,7 +87,6 @@ function doGet(e) {
     var seenIds = {};
     var sheets = ss.getSheets();
 
-    // Read all monthly tabs (YYYY-MM) + legacy "transactions" tab if present
     for (var i = 0; i < sheets.length; i++) {
       var name = sheets[i].getName();
       if (MONTH_REGEX.test(name) || name === 'transactions') {
@@ -109,41 +123,134 @@ function doPost(e) {
     var accSheet = getOrCreateSheet(ss, 'qr_accounts', ACC_HEADERS);
 
     if (body.action === 'sync_all') {
-      if (Array.isArray(body.accounts)) {
-        writeObjectsToSheet(accSheet, ACC_HEADERS, body.accounts);
+      var accounts = Array.isArray(body.accounts) ? body.accounts : [];
+      var transactions = Array.isArray(body.transactions) ? body.transactions : [];
+
+      // Build account lookup + all-time totals
+      var accMap = {};
+      var accTotals = {};
+      for (var a = 0; a < accounts.length; a++) {
+        var acc = accounts[a];
+        accMap[String(acc.id)] = acc;
+        accTotals[String(acc.id)] = { credit: 0, debit: 0 };
       }
 
-      if (Array.isArray(body.transactions)) {
-        // Group transactions by YYYY-MM into separate monthly tabs
-        var byMonth = {};
-        for (var i = 0; i < body.transactions.length; i++) {
-          var tx = body.transactions[i];
-          var ym = String(tx.transaction_date || '').slice(0, 7);
-          if (!MONTH_REGEX.test(ym)) ym = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM');
-          if (!byMonth[ym]) byMonth[ym] = [];
-          byMonth[ym].push(tx);
+      // Group transactions by YYYY-MM and attach person_name
+      var byMonth = {};
+      for (var i = 0; i < transactions.length; i++) {
+        var tx = transactions[i];
+        var accIdStr = String(tx.qr_account_id);
+        var owner = accMap[accIdStr];
+        var amt = round2(tx.amount);
+        if (accTotals[accIdStr]) {
+          if (String(tx.type).toLowerCase() === 'debit') accTotals[accIdStr].debit += amt;
+          else accTotals[accIdStr].credit += amt;
         }
 
-        // Write each month's transactions to its own tab
-        var existingSheets = ss.getSheets();
-        for (var s = 0; s < existingSheets.length; s++) {
-          var sName = existingSheets[s].getName();
-          if (MONTH_REGEX.test(sName) && !byMonth[sName]) {
-            // Clear emptied month tab (keep header)
-            writeObjectsToSheet(existingSheets[s], TX_HEADERS, []);
+        var ym = String(tx.transaction_date || '').slice(0, 7);
+        if (!MONTH_REGEX.test(ym)) ym = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM');
+        if (!byMonth[ym]) byMonth[ym] = [];
+
+        byMonth[ym].push({
+          id: tx.id,
+          qr_account_id: tx.qr_account_id,
+          person_name: owner ? owner.person_name : '',
+          type: tx.type,
+          amount: amt,
+          transaction_date: tx.transaction_date,
+          card_tag: tx.card_tag || '',
+          remarks: tx.remarks || ''
+        });
+      }
+
+      // Enrich qr_accounts with opening_balance, total_credit, total_debit, closing_balance
+      var enrichedAccounts = [];
+      for (var k = 0; k < accounts.length; k++) {
+        var item = accounts[k];
+        var t = accTotals[String(item.id)] || { credit: 0, debit: 0 };
+        var openBal = round2(item.opening_balance);
+        var totC = round2(t.credit);
+        var totD = round2(t.debit);
+        var closeBal = round2(openBal + totC - totD);
+
+        enrichedAccounts.push({
+          id: item.id,
+          person_name: item.person_name || '',
+          qr_label: item.qr_label || '',
+          phone: item.phone || '',
+          qr_image: item.qr_image || '',
+          opening_balance: openBal,
+          total_credit: totC,
+          total_debit: totD,
+          closing_balance: closeBal,
+          is_active: item.is_active
+        });
+      }
+      writeObjectsToSheet(accSheet, ACC_HEADERS, enrichedAccounts);
+
+      // Clear emptied monthly tabs
+      var existingSheets = ss.getSheets();
+      for (var s = 0; s < existingSheets.length; s++) {
+        var sName = existingSheets[s].getName();
+        if (MONTH_REGEX.test(sName) && !byMonth[sName]) {
+          writeObjectsToSheet(existingSheets[s], TX_HEADERS, []);
+        }
+      }
+
+      // Write each month's transactions to its own tab
+      var months = Object.keys(byMonth).sort();
+      for (var m = 0; m < months.length; m++) {
+        var monthName = months[m];
+        var mSheet = getOrCreateSheet(ss, monthName, TX_HEADERS);
+        writeObjectsToSheet(mSheet, TX_HEADERS, byMonth[monthName]);
+      }
+
+      // Build monthly_summary tab (Opening, Credit, Debit, Net, Closing per person per month)
+      var summaryRows = [];
+      var targetMonths = months.length > 0 ? months : [Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM')];
+      for (var tm = 0; tm < targetMonths.length; tm++) {
+        var ymStr = targetMonths[tm];
+        var monthStart = ymStr + '-01';
+        var monthEnd = ymStr + '-31';
+
+        for (var ai = 0; ai < accounts.length; ai++) {
+          var ac = accounts[ai];
+          var prevC = 0, prevD = 0, mC = 0, mD = 0;
+          for (var ti = 0; ti < transactions.length; ti++) {
+            var tr = transactions[ti];
+            if (String(tr.qr_account_id) !== String(ac.id)) continue;
+            var dStr = String(tr.transaction_date || '').slice(0, 10);
+            var aVal = round2(tr.amount);
+            if (dStr < monthStart) {
+              if (String(tr.type).toLowerCase() === 'debit') prevD += aVal;
+              else prevC += aVal;
+            } else if (dStr >= monthStart && dStr <= monthEnd) {
+              if (String(tr.type).toLowerCase() === 'debit') mD += aVal;
+              else mC += aVal;
+            }
           }
-        }
+          var mOpen = round2(round2(ac.opening_balance) + prevC - prevD);
+          var mNet = round2(mC - mD);
+          var mClose = round2(mOpen + mNet);
 
-        var months = Object.keys(byMonth).sort();
-        for (var m = 0; m < months.length; m++) {
-          var monthName = months[m];
-          var mSheet = getOrCreateSheet(ss, monthName, TX_HEADERS);
-          writeObjectsToSheet(mSheet, TX_HEADERS, byMonth[monthName]);
+          summaryRows.push({
+            month: ymStr,
+            qr_account_id: ac.id,
+            person_name: ac.person_name || '',
+            qr_label: ac.qr_label || '',
+            opening_balance: mOpen,
+            monthly_credit: round2(mC),
+            monthly_debit: round2(mD),
+            monthly_net: mNet,
+            closing_balance: mClose
+          });
         }
       }
+      var summarySheet = getOrCreateSheet(ss, 'monthly_summary', SUMMARY_HEADERS);
+      writeObjectsToSheet(summarySheet, SUMMARY_HEADERS, summaryRows);
 
       return ContentService
-        .createTextOutput(JSON.stringify({ ok: true, message: 'Synced to monthly sheets successfully' }))
+        .createTextOutput(JSON.stringify({ ok: true, message: 'Synced to monthly sheets with balances' }))
         .setMimeType(ContentService.MimeType.JSON);
     }
 
