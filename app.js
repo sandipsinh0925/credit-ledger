@@ -1381,10 +1381,28 @@
                     }));
                 }
             } else {
-                // No single credit entry on this date to split -> move directly via account opening balances
-                // (keeps Day Credit, Day Debit, and Total Holding 100% accurate with zero extra entries)
-                fromAcc.opening_balance = Number((fromAcc.opening_balance - amount).toFixed(2));
-                toAcc.opening_balance = Number((toAcc.opening_balance + amount).toFixed(2));
+                // Record Debit (From) and Credit (To) entries so the transfer always appears in the Transactions Ledger
+                const id1 = nextId(state.transactions);
+                state.transactions.push(
+                    normalizeTx({
+                        id: id1,
+                        qr_account_id: fromId,
+                        type: 'debit',
+                        amount,
+                        transaction_date: txDate,
+                        card_tag: 'Transfer',
+                        remarks: note ? `Transfer to ${toName} — ${note}` : `Transfer to ${toName}`
+                    }),
+                    normalizeTx({
+                        id: id1 + 1,
+                        qr_account_id: toId,
+                        type: 'credit',
+                        amount,
+                        transaction_date: txDate,
+                        card_tag: 'Transfer',
+                        remarks: note ? `Transfer from ${fromName} — ${note}` : `Transfer from ${fromName}`
+                    })
+                );
             }
 
             persistAndSync();
