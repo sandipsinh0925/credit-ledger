@@ -577,9 +577,16 @@
         // Add Tx dropdown (active only)
         const addSel = document.getElementById('add_qr_account_id');
         const prevAdd = addSel.value;
-        addSel.innerHTML = '<option value="">-- Select Account --</option>' +
+        const activeOpts = '<option value="">-- Select Account --</option>' +
             active.map(a => `<option value="${a.id}">${esc(a.person_name)}</option>`).join('');
+        addSel.innerHTML = activeOpts;
         if (prevAdd) addSel.value = prevAdd;
+
+        // Transfer From / To dropdowns (active only)
+        const trFrom = document.getElementById('tr_from_account');
+        const trTo = document.getElementById('tr_to_account');
+        if (trFrom) trFrom.innerHTML = activeOpts;
+        if (trTo) trTo.innerHTML = activeOpts;
 
         // Edit Tx dropdown (all)
         const editSel = document.getElementById('edit_qr_account_id');
@@ -1212,6 +1219,7 @@
     // ------------------------------------------------------------------
     function bindEvents() {
         // Initialize Bootstrap Modals
+        modals.transfer = new bootstrap.Modal(document.getElementById('transferModal'));
         modals.quickTx = new bootstrap.Modal(document.getElementById('quickTxModal'));
         modals.editTx = new bootstrap.Modal(document.getElementById('editTxModal'));
         modals.editAccount = new bootstrap.Modal(document.getElementById('editAccountModal'));
@@ -1301,6 +1309,60 @@
             state.filters = { account_id: '', type: '', start_date: state.selectedDate, end_date: state.selectedDate, search: '' };
             switchView('transactions');
         });
+        document.getElementById('btnOpenTransfer').addEventListener('click', () => {
+            document.getElementById('transferForm').reset();
+            document.getElementById('tr_date').value = state.selectedDate;
+            modals.transfer.show();
+        });
+
+        document.getElementById('transferForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            const fromId = Number(document.getElementById('tr_from_account').value);
+            const toId = Number(document.getElementById('tr_to_account').value);
+            const amount = Number(document.getElementById('tr_amount').value);
+            const txDate = document.getElementById('tr_date').value;
+            const note = document.getElementById('tr_remarks').value.trim();
+
+            if (!fromId || !toId || !(amount > 0) || !txDate) {
+                showFlash('error', 'Please fill all transfer fields with valid values.');
+                return;
+            }
+            if (fromId === toId) {
+                showFlash('error', 'From Account and To Account cannot be the same.');
+                return;
+            }
+            const fromAcc = state.accounts.find(a => a.id === fromId);
+            const toAcc = state.accounts.find(a => a.id === toId);
+            const fromName = fromAcc ? fromAcc.person_name : `Account #${fromId}`;
+            const toName = toAcc ? toAcc.person_name : `Account #${toId}`;
+
+            const id1 = nextId(state.transactions);
+            const debitTx = normalizeTx({
+                id: id1,
+                qr_account_id: fromId,
+                type: 'debit',
+                amount,
+                transaction_date: txDate,
+                card_tag: 'Transfer',
+                remarks: note ? `Transfer to ${toName} — ${note}` : `Transfer to ${toName}`
+            });
+            const creditTx = normalizeTx({
+                id: id1 + 1,
+                qr_account_id: toId,
+                type: 'credit',
+                amount,
+                transaction_date: txDate,
+                card_tag: 'Transfer',
+                remarks: note ? `Transfer from ${fromName} — ${note}` : `Transfer from ${fromName}`
+            });
+
+            state.transactions.push(debitTx, creditTx);
+            persistAndSync();
+            modals.transfer.hide();
+            renderCurrentView();
+            showFlash('success', `Transferred ${formatINR(amount)} from ${fromName} to ${toName}.`);
+        });
+
         document.getElementById('btnOpenAddTx').addEventListener('click', () => {
             document.getElementById('addTxForm').reset();
             setCardTagUI('add', '');
