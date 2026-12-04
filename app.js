@@ -674,12 +674,17 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div class="mt-auto d-flex gap-2">
-                                    <button type="button" class="btn btn-success btn-sm flex-fill btn-quick-tx" data-account-id="${acc.id}" data-type="credit">
-                                        <i class="bi bi-plus-circle me-1"></i>+ Credit
-                                    </button>
-                                    <button type="button" class="btn btn-danger btn-sm flex-fill btn-quick-tx" data-account-id="${acc.id}" data-type="debit">
-                                        <i class="bi bi-dash-circle me-1"></i>- Debit
+                                <div class="mt-auto d-flex flex-column gap-2">
+                                    <div class="d-flex gap-2">
+                                        <button type="button" class="btn btn-success btn-sm flex-fill btn-quick-tx" data-account-id="${acc.id}" data-type="credit">
+                                            <i class="bi bi-plus-circle me-1"></i>+ Credit
+                                        </button>
+                                        <button type="button" class="btn btn-danger btn-sm flex-fill btn-quick-tx" data-account-id="${acc.id}" data-type="debit">
+                                            <i class="bi bi-dash-circle me-1"></i>- Debit
+                                        </button>
+                                    </div>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm w-100 btn-account-entries" data-account-id="${acc.id}" data-scope="all">
+                                        <i class="bi bi-pencil-square me-1"></i>View / Edit Transactions
                                     </button>
                                 </div>
                             </div>
@@ -703,8 +708,10 @@
 
         document.getElementById('dashTxCount').textContent = dayTxs.length;
         const tbody = document.getElementById('dashTxTableBody');
+        const mobileList = document.getElementById('dashTxMobileList');
         if (dayTxs.length === 0) {
             tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-4">No transactions recorded for ${esc(formatDateNice(d))}.</td></tr>`;
+            mobileList.innerHTML = `<div class="text-center text-muted py-4 px-3 small">No transactions recorded for ${esc(formatDateNice(d))}.</div>`;
         } else {
             tbody.innerHTML = dayTxs.map(tx => {
                 const acc = accMap[tx.qr_account_id] || { person_name: 'Unknown', qr_label: '' };
@@ -729,6 +736,38 @@
                             <button type="button" class="btn btn-outline-danger btn-sm btn-delete-tx" data-id="${tx.id}" title="Delete"><i class="bi bi-trash"></i></button>
                         </td>
                     </tr>
+                `;
+            }).join('');
+
+            mobileList.innerHTML = dayTxs.map(tx => {
+                const acc = accMap[tx.qr_account_id] || { person_name: 'Unknown', qr_label: '' };
+                return `
+                    <div class="m-list-card">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div>
+                                <div class="fw-semibold">${esc(acc.person_name)}</div>
+                                ${acc.qr_label ? `<div class="small text-muted">${esc(acc.qr_label)}</div>` : ''}
+                            </div>
+                            <div class="text-end">
+                                <div class="fw-bold tabular-nums ${tx.type === 'credit' ? 'text-credit' : 'text-debit'}">${formatINR(tx.amount)}</div>
+                                <span class="badge ${tx.type === 'credit' ? 'badge-credit' : 'badge-debit'}" style="font-size: 0.65rem;">${tx.type.toUpperCase()}</span>
+                            </div>
+                        </div>
+                        ${(tx.card_tag || tx.remarks) ? `
+                            <div class="small text-muted mb-2">
+                                ${tx.card_tag ? `<span class="badge bg-light text-dark border me-1">${esc(tx.card_tag)}</span>` : ''}
+                                ${esc(tx.remarks || '')}
+                            </div>
+                        ` : ''}
+                        <div class="d-flex gap-2 mt-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm flex-fill btn-edit-tx" data-id="${tx.id}">
+                                <i class="bi bi-pencil me-1"></i>Edit
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm btn-delete-tx px-3" data-id="${tx.id}" title="Delete">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
+                    </div>
                 `;
             }).join('');
         }
@@ -781,8 +820,10 @@
         netEl.className = 'fs-5 fw-bold tabular-nums ' + (sumNet >= 0 ? 'text-primary' : 'text-debit');
 
         const tbody = document.getElementById('ledgerTableBody');
+        const mobileList = document.getElementById('ledgerMobileList');
         if (list.length === 0) {
             tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-5">No transactions match the selected filters.</td></tr>';
+            mobileList.innerHTML = '<div class="text-center text-muted py-5 px-3 small">No transactions match the selected filters.</div>';
         } else {
             tbody.innerHTML = list.map(tx => {
                 const acc = accMap[tx.qr_account_id] || { person_name: 'Unknown', qr_label: '' };
@@ -810,6 +851,38 @@
                     </tr>
                 `;
             }).join('');
+
+            mobileList.innerHTML = list.map(tx => {
+                const acc = accMap[tx.qr_account_id] || { person_name: 'Unknown', qr_label: '' };
+                return `
+                    <div class="m-list-card">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div>
+                                <div class="small text-muted tabular-nums">${esc(formatDateNice(tx.transaction_date))}</div>
+                                <div class="fw-semibold">${esc(acc.person_name)}</div>
+                            </div>
+                            <div class="text-end">
+                                <div class="fw-bold tabular-nums ${tx.type === 'credit' ? 'text-credit' : 'text-debit'}">${formatINR(tx.amount)}</div>
+                                <span class="badge ${tx.type === 'credit' ? 'badge-credit' : 'badge-debit'}" style="font-size: 0.65rem;">${tx.type.toUpperCase()}</span>
+                            </div>
+                        </div>
+                        ${(tx.card_tag || tx.remarks) ? `
+                            <div class="small text-muted mb-2">
+                                ${tx.card_tag ? `<span class="badge bg-light text-dark border me-1">${esc(tx.card_tag)}</span>` : ''}
+                                ${esc(tx.remarks || '')}
+                            </div>
+                        ` : ''}
+                        <div class="d-flex gap-2 mt-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm flex-fill btn-edit-tx" data-id="${tx.id}">
+                                <i class="bi bi-pencil me-1"></i>Edit
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm btn-delete-tx px-3" data-id="${tx.id}" title="Delete">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
         }
     }
 
@@ -834,56 +907,64 @@
         const sortedAccounts = [...state.accounts].sort((a, b) => (b.is_active - a.is_active) || (a.id - b.id));
 
         let totalOpening = 0, totalCredit = 0, totalDebit = 0, totalNet = 0, totalClosing = 0;
+        const computedRows = [];
 
-        const rowsHtml = sortedAccounts.length === 0
-            ? '<tr><td colspan="6" class="text-center text-muted py-4">No QR accounts found.</td></tr>'
-            : sortedAccounts.map(acc => {
-                let prevCredit = 0, prevDebit = 0, mCredit = 0, mDebit = 0;
-                state.transactions.forEach(tx => {
-                    if (tx.qr_account_id !== acc.id) return;
-                    if (tx.transaction_date < monthStart) {
-                        if (tx.type === 'credit') prevCredit += tx.amount;
-                        else prevDebit += tx.amount;
-                    } else if (tx.transaction_date >= monthStart && tx.transaction_date <= monthEnd) {
-                        if (tx.type === 'credit') mCredit += tx.amount;
-                        else mDebit += tx.amount;
-                    }
-                });
+        sortedAccounts.forEach(acc => {
+            let prevCredit = 0, prevDebit = 0, mCredit = 0, mDebit = 0;
+            state.transactions.forEach(tx => {
+                if (tx.qr_account_id !== acc.id) return;
+                if (tx.transaction_date < monthStart) {
+                    if (tx.type === 'credit') prevCredit += tx.amount;
+                    else prevDebit += tx.amount;
+                } else if (tx.transaction_date >= monthStart && tx.transaction_date <= monthEnd) {
+                    if (tx.type === 'credit') mCredit += tx.amount;
+                    else mDebit += tx.amount;
+                }
+            });
 
-                const opening = acc.opening_balance + prevCredit - prevDebit;
-                const net = mCredit - mDebit;
-                const closing = opening + net;
+            const opening = acc.opening_balance + prevCredit - prevDebit;
+            const net = mCredit - mDebit;
+            const closing = opening + net;
 
-                totalOpening += opening;
-                totalCredit += mCredit;
-                totalDebit += mDebit;
-                totalNet += net;
-                totalClosing += closing;
+            totalOpening += opening;
+            totalCredit += mCredit;
+            totalDebit += mDebit;
+            totalNet += net;
+            totalClosing += closing;
 
-                return `
-                    <tr class="${acc.is_active ? '' : 'table-secondary text-muted'}">
-                        <td>
-                            <div class="fw-semibold">
-                                ${esc(acc.person_name)}
-                                ${acc.is_active ? '' : '<span class="badge bg-secondary ms-1">Inactive</span>'}
-                            </div>
-                            ${acc.qr_label ? `<div class="small text-muted">${esc(acc.qr_label)}</div>` : ''}
-                        </td>
-                        <td class="text-end tabular-nums">${formatINR(opening)}</td>
-                        <td class="text-end tabular-nums text-credit fw-semibold">${formatINR(mCredit)}</td>
-                        <td class="text-end tabular-nums text-debit fw-semibold">${formatINR(mDebit)}</td>
-                        <td class="text-end tabular-nums fw-semibold ${net >= 0 ? 'text-primary' : 'text-debit'}">${formatINR(net, true)}</td>
-                        <td class="text-end tabular-nums fw-bold ${closing < 0 ? 'text-debit' : 'text-dark'}">${formatINR(closing)}</td>
-                    </tr>
-                `;
-            }).join('');
+            computedRows.push({ acc, opening, mCredit, mDebit, net, closing });
+        });
+
+        const rowsHtml = computedRows.length === 0
+            ? '<tr><td colspan="7" class="text-center text-muted py-4">No QR accounts found.</td></tr>'
+            : computedRows.map(({ acc, opening, mCredit, mDebit, net, closing }) => `
+                <tr class="${acc.is_active ? '' : 'table-secondary text-muted'}">
+                    <td>
+                        <div class="fw-semibold">
+                            ${esc(acc.person_name)}
+                            ${acc.is_active ? '' : '<span class="badge bg-secondary ms-1">Inactive</span>'}
+                        </div>
+                        ${acc.qr_label ? `<div class="small text-muted">${esc(acc.qr_label)}</div>` : ''}
+                    </td>
+                    <td class="text-end tabular-nums">${formatINR(opening)}</td>
+                    <td class="text-end tabular-nums text-credit fw-semibold">${formatINR(mCredit)}</td>
+                    <td class="text-end tabular-nums text-debit fw-semibold">${formatINR(mDebit)}</td>
+                    <td class="text-end tabular-nums fw-semibold ${net >= 0 ? 'text-primary' : 'text-debit'}">${formatINR(net, true)}</td>
+                    <td class="text-end tabular-nums fw-bold ${closing < 0 ? 'text-debit' : 'text-dark'}">${formatINR(closing)}</td>
+                    <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-outline-primary btn-sm btn-account-entries" data-account-id="${acc.id}" data-scope="month" title="View / Edit Entries">
+                            <i class="bi bi-pencil-square"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
 
         document.getElementById('mKpiCredit').textContent = formatINR(totalCredit);
         document.getElementById('mKpiDebit').textContent = formatINR(totalDebit);
         document.getElementById('mKpiNet').textContent = formatINR(totalNet, true);
         document.getElementById('monthlyTableBody').innerHTML = rowsHtml;
 
-        document.getElementById('monthlyTableFoot').innerHTML = sortedAccounts.length === 0 ? '' : `
+        document.getElementById('monthlyTableFoot').innerHTML = computedRows.length === 0 ? '' : `
             <tr>
                 <td>Total (All Accounts)</td>
                 <td class="text-end tabular-nums">${formatINR(totalOpening)}</td>
@@ -891,8 +972,79 @@
                 <td class="text-end tabular-nums text-debit">${formatINR(totalDebit)}</td>
                 <td class="text-end tabular-nums ${totalNet >= 0 ? 'text-primary' : 'text-debit'}">${formatINR(totalNet, true)}</td>
                 <td class="text-end tabular-nums">${formatINR(totalClosing)}</td>
+                <td></td>
             </tr>
         `;
+
+        // Mobile Monthly Cards (zero horizontal overflow)
+        const mMobile = document.getElementById('monthlyMobileList');
+        if (computedRows.length === 0) {
+            mMobile.innerHTML = '<div class="text-center text-muted py-4 px-3 small">No QR accounts found.</div>';
+        } else {
+            const cardsHtml = computedRows.map(({ acc, opening, mCredit, mDebit, net, closing }) => `
+                <div class="m-list-card ${acc.is_active ? '' : 'bg-light text-muted'}">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div>
+                            <div class="fw-bold">${esc(acc.person_name)} ${acc.is_active ? '' : '<span class="badge bg-secondary ms-1">Inactive</span>'}</div>
+                            ${acc.qr_label ? `<div class="small text-muted">${esc(acc.qr_label)}</div>` : ''}
+                        </div>
+                        <div class="text-end">
+                            <div style="font-size: 0.68rem;" class="text-muted text-uppercase fw-semibold">Closing</div>
+                            <div class="fs-6 fw-bold tabular-nums ${closing < 0 ? 'text-debit' : 'text-dark'}">${formatINR(closing)}</div>
+                        </div>
+                    </div>
+                    <div class="m-stat-grid mb-2">
+                        <div class="m-stat-box">
+                            <div class="m-label">Opening</div>
+                            <div class="m-val tabular-nums">${formatINR(opening)}</div>
+                        </div>
+                        <div class="m-stat-box">
+                            <div class="m-label">Net Change</div>
+                            <div class="m-val tabular-nums ${net >= 0 ? 'text-primary' : 'text-debit'}">${formatINR(net, true)}</div>
+                        </div>
+                        <div class="m-stat-box">
+                            <div class="m-label">Credit</div>
+                            <div class="m-val tabular-nums text-credit">${formatINR(mCredit)}</div>
+                        </div>
+                        <div class="m-stat-box">
+                            <div class="m-label">Debit</div>
+                            <div class="m-val tabular-nums text-debit">${formatINR(mDebit)}</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-outline-primary btn-sm w-100 btn-account-entries" data-account-id="${acc.id}" data-scope="month">
+                        <i class="bi bi-pencil-square me-1"></i>View / Edit ${esc(formatMonthNice(m, true))} Entries
+                    </button>
+                </div>
+            `).join('');
+
+            const totalCardHtml = `
+                <div class="m-list-card bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="fw-bold">Total (All Accounts)</div>
+                        <div class="fs-6 fw-bold tabular-nums">${formatINR(totalClosing)}</div>
+                    </div>
+                    <div class="m-stat-grid">
+                        <div class="m-stat-box bg-white">
+                            <div class="m-label">Opening</div>
+                            <div class="m-val tabular-nums">${formatINR(totalOpening)}</div>
+                        </div>
+                        <div class="m-stat-box bg-white">
+                            <div class="m-label">Net Change</div>
+                            <div class="m-val tabular-nums ${totalNet >= 0 ? 'text-primary' : 'text-debit'}">${formatINR(totalNet, true)}</div>
+                        </div>
+                        <div class="m-stat-box bg-white">
+                            <div class="m-label">Credit</div>
+                            <div class="m-val tabular-nums text-credit">${formatINR(totalCredit)}</div>
+                        </div>
+                        <div class="m-stat-box bg-white">
+                            <div class="m-label">Debit</div>
+                            <div class="m-val tabular-nums text-debit">${formatINR(totalDebit)}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            mMobile.innerHTML = cardsHtml + totalCardHtml;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -903,12 +1055,14 @@
         document.getElementById('accountsTotalBadge').textContent = `${sorted.length} total`;
 
         const tbody = document.getElementById('accountsTableBody');
+        const mobileList = document.getElementById('accountsMobileList');
         if (sorted.length === 0) {
             tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No QR accounts added yet.</td></tr>';
+            mobileList.innerHTML = '<div class="text-center text-muted py-4 px-3 small">No QR accounts added yet.</div>';
             return;
         }
 
-        tbody.innerHTML = sorted.map(acc => {
+        const accWithBal = sorted.map(acc => {
             let tc = 0, td = 0;
             state.transactions.forEach(tx => {
                 if (tx.qr_account_id === acc.id) {
@@ -916,7 +1070,10 @@
                     else td += tx.amount;
                 }
             });
-            const liveBalance = acc.opening_balance + tc - td;
+            return { acc, liveBalance: acc.opening_balance + tc - td };
+        });
+
+        tbody.innerHTML = accWithBal.map(({ acc, liveBalance }) => {
             const qrHtml = acc.qr_image
                 ? `<img src="${esc(acc.qr_image)}" alt="QR" class="qr-thumb btn-view-qr" title="Click to preview QR" data-acc-id="${acc.id}">`
                 : `<span class="badge bg-light text-muted border p-2"><i class="bi bi-qr-code"></i></span>`;
@@ -947,6 +1104,40 @@
                         </button>
                     </td>
                 </tr>
+            `;
+        }).join('');
+
+        mobileList.innerHTML = accWithBal.map(({ acc, liveBalance }) => {
+            const qrHtml = acc.qr_image
+                ? `<img src="${esc(acc.qr_image)}" alt="QR" class="qr-thumb btn-view-qr" data-acc-id="${acc.id}">`
+                : `<span class="badge bg-light text-muted border p-2"><i class="bi bi-qr-code"></i></span>`;
+
+            return `
+                <div class="m-list-card ${acc.is_active ? '' : 'bg-light text-muted'}">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div class="d-flex align-items-start gap-2">
+                            ${qrHtml}
+                            <div>
+                                <div class="fw-bold">${esc(acc.person_name)}</div>
+                                <div class="small text-muted">${esc(acc.qr_label || 'No label')}${acc.phone ? ' · ' + esc(acc.phone) : ''}</div>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <div class="fw-bold tabular-nums ${liveBalance < 0 ? 'text-debit' : 'text-dark'}">${formatINR(liveBalance)}</div>
+                            ${acc.is_active
+                                ? '<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.65rem;">Active</span>'
+                                : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle" style="font-size:0.65rem;">Inactive</span>'}
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 mt-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm flex-fill btn-edit-account" data-id="${acc.id}">
+                            <i class="bi bi-pencil me-1"></i>Edit
+                        </button>
+                        <button type="button" class="btn btn-sm flex-fill ${acc.is_active ? 'btn-outline-warning' : 'btn-outline-success'} btn-toggle-account" data-id="${acc.id}">
+                            <i class="bi ${acc.is_active ? 'bi-pause-circle' : 'bi-play-circle'} me-1"></i>${acc.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                    </div>
+                </div>
             `;
         }).join('');
     }
@@ -1301,6 +1492,23 @@
                 persistAndSync();
                 renderCurrentView();
                 showFlash('success', `Account "${acc.person_name}" ${acc.is_active ? 'activated' : 'deactivated'}.`);
+                return;
+            }
+
+            // Direct View / Edit Transactions for an Account
+            const accEntriesBtn = e.target.closest('.btn-account-entries');
+            if (accEntriesBtn) {
+                const accountId = accEntriesBtn.dataset.accountId || '';
+                const scope = accEntriesBtn.dataset.scope || 'all';
+                state.filters = {
+                    account_id: accountId,
+                    type: '',
+                    start_date: scope === 'month' ? `${state.selectedMonth}-01` : '',
+                    end_date: scope === 'month' ? getMonthEnd(state.selectedMonth) : '',
+                    search: ''
+                };
+                switchView('transactions');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
                 return;
             }
 
