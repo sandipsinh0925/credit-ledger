@@ -564,6 +564,16 @@
                             </select>
                         </div>
                         <div class="col-6 col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Card / Source</label>
+                            <select id="filterCardTag" class="form-select form-select-sm">
+                                <option value="">All</option>
+                                <option value="Bill payment">Bill payment</option>
+                                <option value="Upi payment">Upi payment</option>
+                                <option value="Charge">Charge</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-2">
                             <label class="form-label small fw-semibold mb-1">Start Date</label>
                             <input type="date" id="filterStartDate" class="form-control form-control-sm">
                         </div>
@@ -571,14 +581,14 @@
                             <label class="form-label small fw-semibold mb-1">End Date</label>
                             <input type="date" id="filterEndDate" class="form-control form-control-sm">
                         </div>
-                        <div class="col-6 col-md-3">
+                        <div class="col-12 col-md-9 mt-2">
                             <label class="form-label small fw-semibold mb-1">Search (Card / Remarks)</label>
-                            <div class="input-group input-group-sm">
-                                <input type="text" id="filterSearch" class="form-control" placeholder="e.g., HDFC, Bill Pay">
-                                <button type="button" class="btn btn-outline-secondary" id="btnResetFilters" title="Reset Filters">
-                                    <i class="bi bi-x-lg"></i>
-                                </button>
-                            </div>
+                            <input type="text" id="filterSearch" class="form-control form-control-sm" placeholder="Search by card, source, or remarks...">
+                        </div>
+                        <div class="col-12 col-md-3 mt-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="btnResetFilters">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Filters
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1075,6 +1085,6 @@
 <!-- SheetJS for real Excel (.xlsx) Export & Import -->
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

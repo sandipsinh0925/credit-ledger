@@ -39,6 +39,7 @@
         filters: {
             account_id: '',
             type: '',
+            card_tag: '',
             start_date: '',
             end_date: '',
             search: ''
@@ -794,6 +795,13 @@
             .filter(tx => {
                 if (f.account_id && String(tx.qr_account_id) !== String(f.account_id)) return false;
                 if (f.type && tx.type !== f.type) return false;
+                if (f.card_tag) {
+                    if (f.card_tag === 'Other') {
+                        if (!tx.card_tag || CARD_TAG_PRESETS.includes(tx.card_tag)) return false;
+                    } else if (tx.card_tag !== f.card_tag) {
+                        return false;
+                    }
+                }
                 if (f.start_date && tx.transaction_date < f.start_date) return false;
                 if (f.end_date && tx.transaction_date > f.end_date) return false;
                 if (searchLower) {
@@ -808,6 +816,7 @@
     function renderTransactions() {
         document.getElementById('filterAccount').value = state.filters.account_id;
         document.getElementById('filterType').value = state.filters.type;
+        document.getElementById('filterCardTag').value = state.filters.card_tag || '';
         document.getElementById('filterStartDate').value = state.filters.start_date;
         document.getElementById('filterEndDate').value = state.filters.end_date;
         document.getElementById('filterSearch').value = state.filters.search;
@@ -1297,11 +1306,12 @@
         });
 
         // Ledger filters
-        ['filterAccount', 'filterType', 'filterStartDate', 'filterEndDate', 'filterSearch'].forEach(id => {
+        ['filterAccount', 'filterType', 'filterCardTag', 'filterStartDate', 'filterEndDate', 'filterSearch'].forEach(id => {
             const ev = id === 'filterSearch' ? 'input' : 'change';
             document.getElementById(id).addEventListener(ev, () => {
                 state.filters.account_id = document.getElementById('filterAccount').value;
                 state.filters.type = document.getElementById('filterType').value;
+                state.filters.card_tag = document.getElementById('filterCardTag').value;
                 state.filters.start_date = document.getElementById('filterStartDate').value;
                 state.filters.end_date = document.getElementById('filterEndDate').value;
                 state.filters.search = document.getElementById('filterSearch').value.trim();
@@ -1309,7 +1319,7 @@
             });
         });
         document.getElementById('btnResetFilters').addEventListener('click', () => {
-            state.filters = { account_id: '', type: '', start_date: '', end_date: '', search: '' };
+            state.filters = { account_id: '', type: '', card_tag: '', start_date: '', end_date: '', search: '' };
             renderTransactions();
         });
         document.getElementById('btnExportCsv').addEventListener('click', exportFilteredCsv);
