@@ -326,8 +326,11 @@
                     <!-- Excel & Sync Dropdown -->
                     <div class="dropdown">
                         <button class="btn btn-outline-success btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <span id="syncStatusDot" class="sync-dot local"></span>
-                            <i class="bi bi-file-earmark-excel me-1"></i>Excel / Sync
+                            <span class="d-inline-flex align-items-center gap-1">
+                                <span id="syncStatusDot" class="sync-dot local"></span>
+                                <i class="bi bi-file-earmark-excel"></i>
+                                <span>Excel / Sync</span>
+                            </span>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-lg-end shadow-sm">
                             <li class="dropdown-header small text-uppercase">Monthly Excel (.xlsx)</li>
@@ -369,7 +372,10 @@
                     <!-- User Dropdown -->
                     <div class="dropdown">
                         <button class="btn btn-outline-info btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-person-circle me-1"></i><span id="navUsername">kano</span>
+                            <span class="d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-person-circle"></i>
+                                <span id="navUsername">kano</span>
+                            </span>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-lg-end shadow-sm">
                             <li>
