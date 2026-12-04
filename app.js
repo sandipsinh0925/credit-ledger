@@ -241,14 +241,17 @@
         const url = getSyncUrl();
         const dot = document.getElementById('syncStatusDot');
         const liSync = document.getElementById('liSyncNow');
+        const quickBtn = document.getElementById('btnQuickSync');
         if (url) {
             dot.classList.remove('local');
             dot.classList.add('cloud');
             liSync.classList.remove('d-none');
+            if (quickBtn) quickBtn.classList.remove('d-none');
         } else {
             dot.classList.remove('cloud');
             dot.classList.add('local');
             liSync.classList.add('d-none');
+            if (quickBtn) quickBtn.classList.add('d-none');
         }
     }
 
@@ -273,26 +276,34 @@
 
     async function pullFromGoogleSheets(silent = false) {
         const url = getSyncUrl();
-        if (!url) return false;
+        if (!url) return { ok: false, remoteTxCount: 0 };
+        const quickBtn = document.getElementById('btnQuickSync');
+        if (quickBtn) quickBtn.disabled = true;
         try {
-            const res = await fetch(url, { method: 'GET' });
+            const res = await fetch(url, { method: 'GET', cache: 'no-store' });
             const data = await res.json();
             if (!data || !data.ok) {
                 throw new Error((data && data.error) || 'Invalid response from Google Sheets.');
             }
-            if (Array.isArray(data.accounts) && data.accounts.length > 0) {
-                state.accounts = data.accounts.map(normalizeAccount);
+            const remoteAccounts = Array.isArray(data.accounts) ? data.accounts.map(normalizeAccount) : [];
+            const remoteTransactions = Array.isArray(data.transactions) ? data.transactions.map(normalizeTx) : [];
+
+            // Only replace local data if remote actually has data (prevents wiping local data on empty sheet)
+            if (remoteAccounts.length > 0) {
+                state.accounts = remoteAccounts;
             }
-            if (Array.isArray(data.transactions)) {
-                state.transactions = data.transactions.map(normalizeTx);
+            if (remoteTransactions.length > 0 || state.transactions.length === 0) {
+                state.transactions = remoteTransactions;
             }
             saveLocalData();
             renderCurrentView();
-            if (!silent) showFlash('success', 'Synced latest data from Google Sheets!');
-            return true;
+            if (!silent) showFlash('success', `Synced from Google Sheets (${state.transactions.length} transactions).`);
+            return { ok: true, remoteTxCount: remoteTransactions.length };
         } catch (err) {
             if (!silent) showFlash('error', 'Could not fetch from Google Sheets: ' + err.message);
-            return false;
+            return { ok: false, remoteTxCount: 0 };
+        } finally {
+            if (quickBtn) quickBtn.disabled = false;
         }
     }
 
@@ -1570,8 +1581,11 @@
             localStorage.setItem(KEYS.SYNC_URL, url);
             updateSyncBadge();
             modals.cloudSync.hide();
-            await pushToGoogleSheets();
-            await pullFromGoogleSheets(false);
+            // ALWAYS pull first so a new device/browser never overwrites existing Google Sheet data!
+            const result = await pullFromGoogleSheets(false);
+            if (result.ok && result.remoteTxCount === 0 && state.transactions.length > 0) {
+                await pushToGoogleSheets();
+            }
         });
         document.getElementById('btnDisconnectSync').addEventListener('click', () => {
             localStorage.removeItem(KEYS.SYNC_URL);
@@ -1581,6 +1595,9 @@
             showFlash('success', 'Disconnected from Google Sheets. Using Local + Excel mode.');
         });
         document.getElementById('btnSyncNow').addEventListener('click', () => {
+            pullFromGoogleSheets(false);
+        });
+        document.getElementById('btnQuickSync').addEventListener('click', () => {
             pullFromGoogleSheets(false);
         });
     }
