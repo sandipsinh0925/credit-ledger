@@ -1153,6 +1153,47 @@
         }).join('');
     }
 
+    const CARD_TAG_PRESETS = ['Bill payment', 'Upi payment', 'Charge'];
+
+    function toggleOtherCardTag(prefix) {
+        const sel = document.getElementById(`${prefix}_card_tag_select`);
+        const other = document.getElementById(`${prefix}_card_tag_other`);
+        if (sel.value === 'Other') {
+            other.classList.remove('d-none');
+            other.focus();
+        } else {
+            other.classList.add('d-none');
+            other.value = '';
+        }
+    }
+
+    function getSelectedCardTag(prefix) {
+        const selVal = document.getElementById(`${prefix}_card_tag_select`).value;
+        if (selVal === 'Other') {
+            return document.getElementById(`${prefix}_card_tag_other`).value.trim();
+        }
+        return selVal;
+    }
+
+    function setCardTagUI(prefix, value) {
+        const sel = document.getElementById(`${prefix}_card_tag_select`);
+        const other = document.getElementById(`${prefix}_card_tag_other`);
+        const v = String(value || '').trim();
+        if (!v) {
+            sel.value = '';
+            other.value = '';
+            other.classList.add('d-none');
+        } else if (CARD_TAG_PRESETS.includes(v)) {
+            sel.value = v;
+            other.value = '';
+            other.classList.add('d-none');
+        } else {
+            sel.value = 'Other';
+            other.value = v;
+            other.classList.remove('d-none');
+        }
+    }
+
     // ------------------------------------------------------------------
     // Event Binding
     // ------------------------------------------------------------------
@@ -1249,6 +1290,7 @@
         });
         document.getElementById('btnOpenAddTx').addEventListener('click', () => {
             document.getElementById('addTxForm').reset();
+            setCardTagUI('add', '');
             document.getElementById('add_date').value = state.selectedDate;
             document.getElementById('add_type_credit').checked = true;
             modals.quickTx.show();
@@ -1274,6 +1316,7 @@
         document.getElementById('btnExportLedgerExcel').addEventListener('click', exportToExcel);
         document.getElementById('btnLedgerNewEntry').addEventListener('click', () => {
             document.getElementById('addTxForm').reset();
+            setCardTagUI('add', '');
             document.getElementById('add_date').value = getTodayStr();
             document.getElementById('add_type_credit').checked = true;
             modals.quickTx.show();
@@ -1309,6 +1352,10 @@
             switchView('transactions');
         });
 
+        // Card / Source dropdown "Other" toggle
+        document.getElementById('add_card_tag_select').addEventListener('change', () => toggleOtherCardTag('add'));
+        document.getElementById('edit_card_tag_select').addEventListener('change', () => toggleOtherCardTag('edit'));
+
         // Add Transaction Form
         document.getElementById('addTxForm').addEventListener('submit', function (e) {
             e.preventDefault();
@@ -1316,7 +1363,7 @@
             const type = document.querySelector('input[name="add_type"]:checked').value;
             const amount = Number(document.getElementById('add_amount').value);
             const txDate = document.getElementById('add_date').value;
-            const cardTag = document.getElementById('add_card_tag').value.trim();
+            const cardTag = getSelectedCardTag('add');
             const remarks = document.getElementById('add_remarks').value.trim();
 
             if (!accountId || !(amount > 0) || !txDate) {
@@ -1353,7 +1400,7 @@
                 type: document.querySelector('input[name="edit_type"]:checked').value,
                 amount: Number(document.getElementById('edit_amount').value),
                 transaction_date: document.getElementById('edit_date').value,
-                card_tag: document.getElementById('edit_card_tag').value.trim(),
+                card_tag: getSelectedCardTag('edit'),
                 remarks: document.getElementById('edit_remarks').value.trim()
             });
             persistAndSync();
@@ -1436,6 +1483,7 @@
             const quickBtn = e.target.closest('.btn-quick-tx');
             if (quickBtn) {
                 document.getElementById('addTxForm').reset();
+                setCardTagUI('add', '');
                 document.getElementById('add_qr_account_id').value = quickBtn.dataset.accountId;
                 document.getElementById('add_date').value = state.selectedDate;
                 if (quickBtn.dataset.type === 'debit') {
@@ -1459,7 +1507,7 @@
                 else document.getElementById('edit_type_credit').checked = true;
                 document.getElementById('edit_amount').value = tx.amount.toFixed(2);
                 document.getElementById('edit_date').value = tx.transaction_date;
-                document.getElementById('edit_card_tag').value = tx.card_tag;
+                setCardTagUI('edit', tx.card_tag);
                 document.getElementById('edit_remarks').value = tx.remarks;
                 modals.editTx.show();
                 return;
@@ -1559,6 +1607,7 @@
         // Mobile Floating Add Button
         document.getElementById('fabAddTx').addEventListener('click', () => {
             document.getElementById('addTxForm').reset();
+            setCardTagUI('add', '');
             document.getElementById('add_date').value = state.currentView === 'dashboard' ? state.selectedDate : getTodayStr();
             document.getElementById('add_type_credit').checked = true;
             modals.quickTx.show();

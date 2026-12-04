@@ -864,8 +864,15 @@
                     </div>
                 </div>
                 <div class="mb-3">
-                    <label for="add_card_tag" class="form-label fw-semibold">Card / Source Tag</label>
-                    <input type="text" id="add_card_tag" class="form-control" maxlength="100" placeholder="e.g., HDFC Regalia, SBI Cashback, Bill Pay">
+                    <label for="add_card_tag_select" class="form-label fw-semibold">Card / Source</label>
+                    <select id="add_card_tag_select" class="form-select">
+                        <option value="">-- Select Card / Source --</option>
+                        <option value="Bill payment">Bill payment</option>
+                        <option value="Upi payment">Upi payment</option>
+                        <option value="Charge">Charge</option>
+                        <option value="Other">Other</option>
+                    </select>
+                    <input type="text" id="add_card_tag_other" class="form-control mt-2 d-none" maxlength="100" placeholder="Enter custom card / source...">
                 </div>
                 <div class="mb-0">
                     <label for="add_remarks" class="form-label fw-semibold">Remarks</label>
@@ -914,8 +921,15 @@
                     </div>
                 </div>
                 <div class="mb-3">
-                    <label for="edit_card_tag" class="form-label fw-semibold">Card / Source Tag</label>
-                    <input type="text" id="edit_card_tag" class="form-control" maxlength="100">
+                    <label for="edit_card_tag_select" class="form-label fw-semibold">Card / Source</label>
+                    <select id="edit_card_tag_select" class="form-select">
+                        <option value="">-- Select Card / Source --</option>
+                        <option value="Bill payment">Bill payment</option>
+                        <option value="Upi payment">Upi payment</option>
+                        <option value="Charge">Charge</option>
+                        <option value="Other">Other</option>
+                    </select>
+                    <input type="text" id="edit_card_tag_other" class="form-control mt-2 d-none" maxlength="100" placeholder="Enter custom card / source...">
                 </div>
                 <div class="mb-0">
                     <label for="edit_remarks" class="form-label fw-semibold">Remarks</label>
@@ -1061,6 +1075,6 @@
 <!-- SheetJS for real Excel (.xlsx) Export & Import -->
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
